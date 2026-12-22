@@ -857,6 +857,9 @@ static const uint32_t NEBULA_SHADED[5][160][3] = {
 #define NOVA_WPM 95       /* a nova is possible from this typing speed */
 #define NOVA_CHANCE 85    /* of 256, once per second */
 #define NOVA_MS 3600      /* how long a nova lasts */
+#define CORONA_FROM_MS 130 /* its star is a bright cross until here, then a white corona around a black center */
+#define CORONA_TO_MS 1900 /* until here, then the corona closes */
+#define FLARE_MS 2200     /* and the star is as before */
 #define NOVA_PAUSE_MS 5000 /* the shortest time between two novas */
 #define NOVA_RADIUS 84    /* how far it reaches, in pixels */
 #define NOVA_TONES 11     /* brightness at the start */
@@ -1624,19 +1627,33 @@ static void put_row(uint8_t fb[KSM_FB_BYTES], int x, int y, uint64_t row, int on
     }
 }
 
+/* The star of a nova: it flares up, opens into a white corona around a black center, and closes again. Rows from top to bottom. */
+#define FLARE_SIZE 7
+static const uint8_t FLARE[3][FLARE_SIZE] = {
+    {0x00, 0x08, 0x08, 0x3e, 0x08, 0x08, 0x00},  /* a cross of 5 pixels */
+    {0x08, 0x1c, 0x36, 0x63, 0x36, 0x1c, 0x08},  /* the corona, 7 pixels wide */
+    {0x00, 0x08, 0x1c, 0x36, 0x1c, 0x08, 0x00}}; /* smaller, with a single black pixel in the center */
+static const uint16_t FLARE_CLEAR[FLARE_SIZE + 2] = {0x38, 0x7c, 0xfe, 0x1ff, 0x1ff, 0x1ff, 0xfe, 0x7c, 0x38}; /* a dark margin of 1 pixel */
+
+static void draw_flare(uint8_t fb[KSM_FB_BYTES], int x, int y, uint32_t age) {
+    const uint8_t *rows = FLARE[age < CORONA_FROM_MS ? 0 : age < CORONA_TO_MS ? 1 : 2];
+    for (int i = 0; i < FLARE_SIZE + 2; i++) put_row(fb, x - 4, y - 4 + i, FLARE_CLEAR[i], 0);
+    for (int i = 0; i < FLARE_SIZE; i++) put_row(fb, x - 3, y - 3 + i, rows[i], 1);
+}
+
 static void draw_stars(uint8_t fb[KSM_FB_BYTES], uint32_t now_ms) {
     static uint8_t dark[sizeof(STARS) / sizeof(STARS[0])]; /* 1 = dark sky, 2 = not, 0 = not looked up yet */
     for (uint32_t i = 0; i < sizeof(STARS) / sizeof(STARS[0]); i++) {
         int x = STARS[i][0], y = STARS[i][1];
         uint32_t beat = (now_ms / 128u + i * 23u) % 64u; /* each star twinkles every 8 seconds */
         if (i % 5u == 0) { /* a few larger ones, with a dark margin in the nebula */
-            int arm = sky.nova && sky.star == i && now_ms - sky.nova_ms < NOVA_MS / 4 ? 2 : 1; /* a nova flares up first */
-            for (int dy = -2; dy <= 2; dy++) {
-                put_row(fb, x - 2, y + dy, 31, 0);
-                if (dy == 0) put_row(fb, x - 2, y, arm == 2 ? 31 : 14, 1);
-                else if (dy >= -arm && dy <= arm) ksm_px(fb, x, y + dy, 1);
+            if (sky.nova && sky.star == i && now_ms - sky.nova_ms < FLARE_MS) {
+                draw_flare(fb, x, y, now_ms - sky.nova_ms);
+                continue;
             }
-            if (beat < 4u && arm == 1) ksm_px(fb, x, y, 0);
+            for (int dy = -2; dy <= 2; dy++) put_row(fb, x - 2, y + dy, 31, 0);
+            for (int dy = -1; dy <= 1; dy++) put_row(fb, x - 1, y + dy, dy == 0 ? 7 : 2, 1);
+            if (beat < 4u) ksm_px(fb, x, y, 0);
         } else if (beat >= 4u) {
             if (!dark[i]) dark[i] = dark_sky(x, y) ? 1 : 2;
             if (dark[i] == 1) ksm_px(fb, x, y, 1);
