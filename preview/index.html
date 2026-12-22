@@ -272,7 +272,7 @@
       function cadence() {
         if (state.paused || motion() === "events") return 0;
         if (motion() === "legacy") return 50;
-        if (motion() === "smooth") return 28; // every second frame of a 60 Hz screen
+        if (motion().startsWith("smooth")) return 28; // every second frame of a 60 Hz screen
         const idle = state.nowMs - lastActivity;
         if (motion() === "balanced" && idle >= 10000) return idle < 60000 ? 500 : 0;
         return 100;
@@ -647,7 +647,7 @@
         if (wpm === state.wpm) return;
         pushWpmSample(wpm);
         syncControlsFromState();
-        if (motion() !== "smooth") dirty = true; // smooth designs take an extra redraw for a key press
+        if (!motion().startsWith("smooth")) dirty = true; // smooth designs take an extra redraw for a key press
       }
 
       function bindUi() {

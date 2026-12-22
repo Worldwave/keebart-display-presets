@@ -47,6 +47,7 @@ Choose **Animation** for the selected screen type. Add **Sweep** to try a moving
 | Balanced | 10 frames per second, then 2 after 10 seconds without input. Pauses after a minute and resumes on input. | `// Animation: balanced` |
 | Always animated | 10 frames per second while the display is awake | `// Animation: always` |
 | Smooth | 30 frames per second while the display is awake, and at once on each key press. Uses the most power. Only for designs in C. | `// Animation: smooth` |
+| Smooth, right only | The same on the right half. The left half redraws only on key or status changes, which saves its battery. Sharp MiP only. | `// Animation: smooth right` |
 
 Both OLED and Sharp MiP support all of these modes. Timed rates are targets. Status changes can still update the screen immediately. Each half uses the key activity it receives. When coding by hand, include one of the lines above and use `s->now_ms` in your drawing function. Designs without a directive retain the original timing of their display type.
 

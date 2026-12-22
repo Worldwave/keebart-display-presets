@@ -10,8 +10,8 @@ def animation_mode(path, display=None):
     modes = re.findall(r"^[ \t]*//[ \t]*Animation:(.*)$", path.read_text(), re.M)
     if not modes:
         return "events" if (display or path.parent.name) == "sharp_mip" else "legacy"
-    if len(modes) != 1 or modes[0].strip() not in ("events", "balanced", "always", "smooth"):
-        raise ValueError(f"{path}: use one // Animation: events, balanced, always or smooth")
+    if len(modes) != 1 or modes[0].strip() not in ("events", "balanced", "always", "smooth", "smooth right"):
+        raise ValueError(f"{path}: use one // Animation: events, balanced, always, smooth or smooth right")
     return modes[0].strip()
 
 
@@ -25,6 +25,8 @@ def animation_sources(source, common, wireless, mode):
     # Existing designs without a directive retain the original firmware cadence.
     if mode == "legacy" or (wireless and mode == "events"):
         return {}
+    # The left half draws studio_status.c. In a "smooth right" design it is still, and waits for events.
+    mode, _, only_right = mode.partition(" ")
     policy = f"#define KB_ANIMATION_{mode.upper()}\n" + (SDK / "animation.h").read_text().replace(
         "#pragma once", ""
     )
@@ -44,7 +46,7 @@ def animation_sources(source, common, wireless, mode):
         return {path: policy + text}
     widgets = source / "boards/shields/sharp_mip/widgets"
     files = {}
-    for widget in ("studio_status.c", "studio_peripheral_status.c"):
+    for widget in ("studio_peripheral_status.c",) if only_right else ("studio_status.c", "studio_peripheral_status.c"):
         path = widgets / widget
         anchor = "static void studio_splash_end_fn("
         text = replace_once(
