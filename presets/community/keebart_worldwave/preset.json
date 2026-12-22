@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "id": "keebart_worldwave",
+  "name": "Keebart Worldwave",
+  "tagline": "Worldwave symbol, animated to your typing",
+  "description": "See your active layer, modifiers and last key on the left. On the right, a pixel art Worldwave symbol reacts to your typing on a starry background.",
+  "displays": {
+    "sharp_mip_68x160": {
+      "entry": "sharp_mip/preset.c",
+      "boards": [
+        "corne_choc_pro_bt",
+        "sofle_choc_pro_bt",
+        "piantor_pro_bt"
+      ]
+    }
+  },
+  "author": {
+    "name": "Worldwave",
+    "github": "https://github.com/Worldwave"
+  }
+}
