@@ -14,7 +14,15 @@ static void kb_animate(struct k_work *work) {
         (activity == ZMK_ACTIVITY_IDLE && ks_power_display_blank())) return;
     uint32_t delay = kb_frame_delay(k_uptime_get_32() - (uint32_t)atomic_get(&kb_last_input));
     if (!delay) return;
+#ifdef KB_ANIMATION_SMOOTH
+    // Count the time spent drawing toward the frame, or 30 fps would drift well below target.
+    uint32_t started = k_uptime_get_32();
     studio_mip_flush();
+    uint32_t spent = k_uptime_get_32() - started;
+    delay = spent < delay ? delay - spent : 1u;
+#else
+    studio_mip_flush();
+#endif
     k_work_schedule_for_queue(zmk_display_work_q(), &kb_frame_work, K_MSEC(delay));
 }
 
@@ -26,7 +34,7 @@ static int kb_animation_event(const zmk_event_t *eh) {
     if (key && !key->state) return ZMK_EV_EVENT_BUBBLE;
     uint32_t now = k_uptime_get_32();
     uint32_t last = (uint32_t)atomic_set(&kb_last_input, now);
-    // Never push an already running animation back on each keypress.
+    // Never push an already running animation back on each keypress. Smooth designs do redraw at once.
     if (!key || kb_frame_delay(now - last) != 100u || !k_work_delayable_is_pending(&kb_frame_work)) {
         k_work_reschedule_for_queue(zmk_display_work_q(), &kb_frame_work, K_NO_WAIT);
     }
@@ -35,6 +43,6 @@ static int kb_animation_event(const zmk_event_t *eh) {
 
 ZMK_LISTENER(kb_animation, kb_animation_event);
 ZMK_SUBSCRIPTION(kb_animation, zmk_activity_state_changed);
-#ifdef KB_ANIMATION_BALANCED
+#if defined(KB_ANIMATION_BALANCED) || defined(KB_ANIMATION_SMOOTH)
 ZMK_SUBSCRIPTION(kb_animation, zmk_position_state_changed);
 #endif

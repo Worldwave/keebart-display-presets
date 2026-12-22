@@ -10,8 +10,8 @@ def animation_mode(path, display=None):
     modes = re.findall(r"^[ \t]*//[ \t]*Animation:(.*)$", path.read_text(), re.M)
     if not modes:
         return "events" if (display or path.parent.name) == "sharp_mip" else "legacy"
-    if len(modes) != 1 or modes[0].strip() not in ("events", "balanced", "always"):
-        raise ValueError(f"{path}: use one // Animation: events, balanced or always")
+    if len(modes) != 1 or modes[0].strip() not in ("events", "balanced", "always", "smooth"):
+        raise ValueError(f"{path}: use one // Animation: events, balanced, always or smooth")
     return modes[0].strip()
 
 
