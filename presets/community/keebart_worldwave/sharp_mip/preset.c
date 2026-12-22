@@ -24,7 +24,7 @@
  * The motion model is the one of the fullscale symbol: three layers that turn around the tilted polar axis:
  * Cloud (white), Bass (magenta) and Supersaw (cyan).
  * Every pixel of the disc knows its longitude and latitude (ww_pixel_tables.h). A frame looks each pixel up
- * in the layers at their current rotation, then keeps one clear pixel between layers and drops specks.
+ * in the layers at their current rotation, then keeps one clear pixel between layers and drops loose pixels.
  * The result depends only on the pose, so equal poses always give equal frames.
  */
 #ifndef WW_PIXEL_H
@@ -35,6 +35,8 @@
 #define WW_CREST_COUNT (8)
 #define WW_CREST_LAT (3095)
 #define WW_CREST_HEIGHT (2822)
+#define WW_CREST_FADE_FROM (7282)
+#define WW_CREST_FADE_TO (12743)
 #define WW_TOOTH_COUNT (18)
 #define WW_TOOTH_LAT (-6098)
 #define WW_TOOTH_HEIGHT (2002)
@@ -387,10 +389,44 @@ static inline void ww_drop_specks(uint64_t *rows) {
     }
 }
 
+/* Clear loose pixels, dotted diagonals and lines one pixel wide: a pixel stays if it is in a square of 2 x 2 with 3 or 4 lit
+ * pixels. So a line stays if its pixels touch along their sides at every step. */
+static inline WW_FAST void ww_drop_thin(uint64_t *rows) {
+    uint64_t above = 0; /* what the squares that start one row higher keep in this row */
+    for (int y = 0; y < WW_SIZE; y++) {
+        uint64_t a = rows[y], b = a >> 1, c = ww_row(rows, y + 1), d = c >> 1;
+        uint64_t square = (a & b & (c | d)) | (c & d & (a | b)), both = square | square << 1;
+        rows[y] = a & (above | both);
+        above = both;
+    }
+}
+
+/* The same for the dark pixels: light those that would be loose. */
+static inline WW_FAST void ww_fill_thin(uint64_t *rows) {
+    uint64_t dark[WW_SIZE];
+    for (int y = 0; y < WW_SIZE; y++) dark[y] = ~rows[y];
+    ww_drop_thin(dark);
+    for (int y = 0; y < WW_SIZE; y++) {
+        uint64_t disc = (((uint64_t)1 << WW_ROWS[y][1]) - 1) << WW_ROWS[y][0];
+        rows[y] |= ~dark[y] & disc;
+    }
+}
+
+/* Latitude where the Bass ends at a longitude. `off` is the distance from the middle of the view: the troughs, and with them the
+ * wedges of the Cloud, get shallower toward the rim. Otherwise a wedge would end as a few pixels that vanish at once. */
+static inline WW_FAST int32_t ww_crest(const int16_t *depth, int32_t lon, int32_t off) {
+    int32_t d = depth[(uint16_t)((uint32_t)lon * WW_CREST_COUNT) >> 11];
+    if (off > WW_CREST_FADE_FROM) {
+        d = off >= WW_CREST_FADE_TO ? 0 : d * (WW_CREST_FADE_TO - off) / (WW_CREST_FADE_TO - WW_CREST_FADE_FROM);
+    }
+    return WW_CREST_LAT - d;
+}
+
 static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
-    int16_t crest[32], tooth[32];
+    int16_t depth[32], tooth[32]; /* of the troughs between the crests of the Bass, and height of the teeth */
+    uint64_t bass_edge[WW_SIZE];
     for (int i = 0; i < 32; i++) {
-        crest[i] = (int16_t)(WW_CREST_LAT - ((WW_CREST_HEIGHT * pose->bass_height) >> 8) * (256 - WW_CREST[i]) / 256);
+        depth[i] = (int16_t)(((WW_CREST_HEIGHT * pose->bass_height) >> 8) * (256 - WW_CREST[i]) / 256);
         tooth[i] = (int16_t)(((WW_TOOTH_HEIGHT * pose->saw_height) >> 8) * WW_TOOTH[i] / 256);
     }
     const int16_t(*p)[2] = WW_SPHERE;
@@ -416,12 +452,12 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
                 t += WW_TOOTH_LAT + (WW_TOOTH_BOW * ((off * off) >> 14) >> 14);
                 if (lat < t) {
                     supersaw |= bit;
-                } else if (lat >= crest[(uint16_t)((uint32_t)(lon - pose->bass) * WW_CREST_COUNT) >> 11]) {
+                } else if (lat >= ww_crest(depth, lon - pose->bass, off)) {
                     cloud |= bit;
                 } else if (lat >= t + WW_SAW_GAP) {
                     bass |= bit;
                 }
-            } else if (lat < crest[(uint16_t)((uint32_t)(lon - pose->bass) * WW_CREST_COUNT) >> 11]) {
+            } else if (lat < WW_CREST_LAT && lat < ww_crest(depth, lon - pose->bass, off)) {
                 bass |= bit;
             } else {
                 int32_t row = (lat - WW_MAP_LAT) / WW_MAP_STEP;
@@ -435,8 +471,19 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
         f->supersaw[y] |= (uint64_t)supersaw << half;
     }
     ww_keep_clear(f->bass, f->supersaw, 0);
+    /* Clean up the Bass where it meets the Cloud. Its edge along the Supersaw stays as it is, for the shape of the teeth. */
+    for (int y = 0; y < WW_SIZE; y++) bass_edge[y] = f->bass[y];
+    ww_drop_thin(bass_edge);
+    for (int y = 0; y < WW_SIZE; y++) {
+        uint64_t near = 0;
+        for (int i = y < 3 ? 0 : y - 3; i <= y + 3 && i < WW_SIZE; i++) near |= f->supersaw[i];
+        near |= near << 1 | near >> 1;
+        near |= near << 2 | near >> 2;
+        f->bass[y] &= bass_edge[y] | near;
+    }
+    ww_fill_thin(f->cloud);
     ww_keep_clear(f->cloud, f->bass, WW_WIDE_GAP);
-    ww_drop_specks(f->cloud);
+    ww_drop_thin(f->cloud);
     ww_drop_specks(f->bass);
     ww_drop_specks(f->supersaw);
 }
