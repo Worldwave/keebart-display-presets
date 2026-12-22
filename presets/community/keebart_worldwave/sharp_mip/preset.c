@@ -4,13 +4,14 @@
  *
  * Left:  active layer, modifiers, locks, last key and wireless status. The layout and its drawing code come from
  *        Keebart Horizon.
- * Right: battery and split link above the pixel art Worldwave symbol in a starry sky. Typing makes the layers
- *        turn faster, deepens the magenta wave and sharpens the cyan teeth. At rest the symbol is as drawn.
+ * Right: battery and split link above the pixel art Worldwave symbol in a starry sky. Every key press
+ *        gives all layers the same burst of speed. Bursts add up and fade. At rest the symbol is as drawn.
  */
 #include "mip_canvas.h"
 /* Pixel art Worldwave symbol, animated. Freestanding C11: integers only, no heap, no libc.
  *
- * The motion model is the one of the fullscale symbol: three layers that turn around the tilted polar axis.
+ * The motion model is the one of the fullscale symbol: three layers that turn around the tilted polar axis:
+ * Cloud (white), Bass (magenta) and Supersaw (cyan).
  * Every pixel of the disc knows its longitude and latitude (ww_pixel_tables.h). A frame looks each pixel up
  * in the layers at their current rotation, then keeps one clear pixel between layers and drops specks.
  * The result depends only on the pose, so equal poses always give equal frames.
@@ -30,7 +31,7 @@
 #define WW_TOOTH_BOW (-364)
 #define WW_TOOTH_FADE_FROM (11287)
 #define WW_TOOTH_FADE_TO (15292)
-#define WW_CYAN_GAP (546)
+#define WW_SAW_GAP (546)
 #define WW_WEDGE_TOP (2803)
 #define WW_MAP_LAT (2549)
 #define WW_MAP_STEP (216)
@@ -254,7 +255,7 @@ static const int16_t WW_SPHERE[1648][2] = {
     {9663, -10396}, {8581, -9212}, {8399, -8467}, {8426, -7857}, {8557, -7327}, {8755, -6853}, {9002, -6423}, {9291, -6028},
     {9619, -5665}, {9988, -5330}, {10400, -5025}, {10865, -4748}, {11398, -4505}, {12029, -4304}, {12838, -4171}, {14296, -4261},
     {11508, -8864}, {10992, -8097}, {10989, -7550}, {11168, -7094}, {11472, -6704}, {11895, -6374}, {12479, -6114}, {13481, -6009}};
-/* Map of the white layer, one bit per cell: longitude across, latitude from WW_MAP_LAT to the pole. */
+/* Map of the Cloud layer, one bit per cell: longitude across, latitude from WW_MAP_LAT to the pole. */
 static const uint8_t WW_MAP[WW_MAP_ROWS][32] = {
     {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
     {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
@@ -322,12 +323,12 @@ static const uint8_t WW_MAP[WW_MAP_ROWS][32] = {
     {255, 255, 255, 127, 0, 248, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255}};
 
 typedef struct {
-    uint16_t white, magenta, cyan; /* rotation of each layer, 65536 = one full turn */
-    uint16_t bass, lead;           /* height of the magenta wave and the cyan teeth, 256 = as drawn, up to 512 */
+    uint16_t cloud, bass, supersaw;     /* rotation, 65536 = one full turn. Growing = counterclockwise around the pole */
+    uint16_t bass_height, saw_height;   /* of the Bass wave and the Supersaw teeth, 256 = as drawn, up to 512 */
 } ww_pose_t;
 
 typedef struct {
-    uint64_t white[WW_SIZE], magenta[WW_SIZE], cyan[WW_SIZE]; /* bit x of row y */
+    uint64_t cloud[WW_SIZE], bass[WW_SIZE], supersaw[WW_SIZE]; /* bit x of row y */
 } ww_frame_t;
 
 static inline uint64_t ww_row(const uint64_t *rows, int y) {
@@ -363,69 +364,78 @@ static inline void ww_drop_specks(uint64_t *rows) {
 static inline void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     int16_t crest[32], tooth[32];
     for (int i = 0; i < 32; i++) {
-        crest[i] = (int16_t)(WW_CREST_LAT - ((WW_CREST_HEIGHT * pose->bass) >> 8) * (256 - WW_CREST[i]) / 256);
-        tooth[i] = (int16_t)(((WW_TOOTH_HEIGHT * pose->lead) >> 8) * WW_TOOTH[i] / 256);
+        crest[i] = (int16_t)(WW_CREST_LAT - ((WW_CREST_HEIGHT * pose->bass_height) >> 8) * (256 - WW_CREST[i]) / 256);
+        tooth[i] = (int16_t)(((WW_TOOTH_HEIGHT * pose->saw_height) >> 8) * WW_TOOTH[i] / 256);
     }
     const int16_t(*p)[2] = WW_SPHERE;
     for (int y = 0; y < WW_SIZE; y++) {
-        uint64_t white = 0, magenta = 0, cyan = 0, bit = (uint64_t)1 << WW_ROWS[y][0];
+        uint64_t cloud = 0, bass = 0, supersaw = 0, bit = (uint64_t)1 << WW_ROWS[y][0];
         for (int n = WW_ROWS[y][1]; n > 0; n--, p++, bit <<= 1) {
             int32_t lon = (*p)[0], lat = (*p)[1], off = lon < 0 ? -lon : lon;
             if (lat < WW_WEDGE_TOP) {
-                int32_t t = tooth[(uint16_t)((uint32_t)(lon - WW_TOOTH_LON - pose->cyan) * WW_TOOTH_COUNT) >> 11];
+                int32_t t = tooth[(uint16_t)((uint32_t)(lon - WW_TOOTH_LON - pose->supersaw) * WW_TOOTH_COUNT) >> 11];
                 if (off > WW_TOOTH_FADE_FROM) {
                     t = off >= WW_TOOTH_FADE_TO ? 0
                         : t * (WW_TOOTH_FADE_TO - off) / (WW_TOOTH_FADE_TO - WW_TOOTH_FADE_FROM);
                 }
                 t += WW_TOOTH_LAT + (WW_TOOTH_BOW * ((off * off) >> 14) >> 14);
                 if (lat < t) {
-                    cyan |= bit;
-                } else if (lat >= crest[(uint16_t)((uint32_t)(lon - pose->magenta) * WW_CREST_COUNT) >> 11]) {
-                    white |= bit;
-                } else if (lat >= t + WW_CYAN_GAP) {
-                    magenta |= bit;
+                    supersaw |= bit;
+                } else if (lat >= crest[(uint16_t)((uint32_t)(lon - pose->bass) * WW_CREST_COUNT) >> 11]) {
+                    cloud |= bit;
+                } else if (lat >= t + WW_SAW_GAP) {
+                    bass |= bit;
                 }
-            } else if (lat < crest[(uint16_t)((uint32_t)(lon - pose->magenta) * WW_CREST_COUNT) >> 11]) {
-                magenta |= bit;
+            } else if (lat < crest[(uint16_t)((uint32_t)(lon - pose->bass) * WW_CREST_COUNT) >> 11]) {
+                bass |= bit;
             } else {
                 int32_t row = (lat - WW_MAP_LAT) / WW_MAP_STEP;
-                uint8_t col = (uint8_t)((uint16_t)(lon - pose->white) >> 8);
+                uint8_t col = (uint8_t)((uint16_t)(lon - pose->cloud) >> 8);
                 if (row >= WW_MAP_ROWS) row = WW_MAP_ROWS - 1;
-                if (WW_MAP[row][col >> 3] >> (col & 7) & 1) white |= bit;
+                if (WW_MAP[row][col >> 3] >> (col & 7) & 1) cloud |= bit;
             }
         }
-        f->white[y] = white;
-        f->magenta[y] = magenta;
-        f->cyan[y] = cyan;
+        f->cloud[y] = cloud;
+        f->bass[y] = bass;
+        f->supersaw[y] = supersaw;
     }
-    ww_keep_clear(f->magenta, f->cyan);
-    ww_keep_clear(f->white, f->magenta);
-    ww_drop_specks(f->white);
-    ww_drop_specks(f->magenta);
-    ww_drop_specks(f->cyan);
+    ww_keep_clear(f->bass, f->supersaw);
+    ww_keep_clear(f->cloud, f->bass);
+    ww_drop_specks(f->cloud);
+    ww_drop_specks(f->bass);
+    ww_drop_specks(f->supersaw);
 }
 
-/* One row in one colour. Magenta becomes a checkerboard with a solid outline, so that it reads as a mid tone
- * between the solid cyan and white and its waves stay crisp. The pattern is fixed to the screen. */
+/* The pixels of a layer that have all four side neighbours in the same layer. */
+static inline uint64_t ww_inner(const uint64_t *rows, int y) {
+    uint64_t r = rows[y];
+    return r & r << 1 & r >> 1 & ww_row(rows, y - 1) & ww_row(rows, y + 1);
+}
+
+/* One row in one colour. Every layer keeps a solid outline, so that its waves stay crisp, and is filled with its
+ * own pattern: Cloud solid, Supersaw with 1 dark pixel in 8 (staggered dots), Bass with 1 in 3 (diagonal lines
+ * parallel to the polar axis). The patterns are fixed to the screen, so they do not shimmer. */
 static inline uint64_t ww_mono_row(const ww_frame_t *f, int y) {
-    uint64_t m = f->magenta[y];
-    uint64_t inner = m & m << 1 & m >> 1 & ww_row(f->magenta, y - 1) & ww_row(f->magenta, y + 1);
-    uint64_t checker = y & 1 ? 0xAAAAAAAAAAAAAAAAu : 0x5555555555555555u;
-    return f->white[y] | f->cyan[y] | (m & (~inner | checker));
+    const uint64_t third = 0x9249249249249249u, fourth = 0x1111111111111111u;
+    uint64_t lines = third << ((3 - y % 3) % 3);
+    uint64_t dots = y & 1 ? 0 : fourth << (y & 2);
+    return f->cloud[y] | (f->bass[y] & ~(ww_inner(f->bass, y) & lines))
+        | (f->supersaw[y] & ~(ww_inner(f->supersaw, y) & dots));
 }
 #endif
 
 #define DARK 1 /* 1 = bright symbol on a dark screen, 0 = dark ink on the silver screen */
 
-/* How typing drives the symbol. Speeds are degrees per second at rest and at FULL_WPM. The cyan teeth repeat
- * every 20 degrees, so more than about 80 per second would look like turning backwards at 10 frames per second. */
-#define FULL_WPM 100
-#define OWN_KEYS_LEVEL 80 /* of 256: used while keys are pressed on this half but no typing speed arrives */
-static const uint8_t SPEED_WHITE[2] = {3, 6}, SPEED_MAGENTA[2] = {15, 45}, SPEED_CYAN[2] = {20, 60};
-#define BASS_SWELL 128 /* added to the wave heights at FULL_WPM, 256 = as drawn */
-#define LEAD_SWELL 128
-#define LEAD_KICK 96 /* added to the teeth by a key press, fading within KICK_MS */
-#define KICK_MS 300
+/* Speeds at rest in degrees per second, negative = clockwise around the pole. Typing multiplies all of them by the
+ * same factor. The Supersaw repeats every 20 degrees, so beyond about 80 per second it would seem to turn backwards
+ * at 10 frames per second. That sets the limit for BOOST_MAX. */
+#define SPEED_CLOUD (-3)
+#define SPEED_BASS 15
+#define SPEED_SUPERSAW (-20)
+#define BOOST_MAX 640  /* most speed that typing can add, 256 = once the speed at rest */
+#define BURST 6        /* each key adds 1/BURST of what is still missing to BOOST_MAX */
+#define FADE_MS 2000   /* the added speed falls to about a third in this time */
+#define SWELL 128      /* added to the height of both waves at BOOST_MAX, 256 = as drawn */
 
 static void invert(uint8_t fb[KSM_FB_BYTES]) {
     for (uint32_t i = 0; i < KSM_FB_BYTES; i++) fb[i] ^= 0xFF;
@@ -875,36 +885,58 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
 /* Right half: the symbol. */
 
 static struct {
-    uint32_t last_ms, white, magenta, cyan; /* rotations in 1/256 of the units of ww_pose_t */
-    int32_t level, kick;                    /* smoothed typing speed and fading key press, 0..65536 */
+    uint32_t last_ms, tick_ms;       /* last redraw, last timed redraw */
+    uint32_t key_ms, wpm_ms;         /* last redraw caused by input, last change of the typing speed */
+    uint32_t cloud, bass, supersaw;  /* rotations in 1/256 of the units of ww_pose_t */
+    int32_t boost;                   /* added speed in 1/256 of the units of BOOST_MAX */
+    uint32_t owed;                   /* parts of a key, 12000 = one key */
+    uint8_t wpm;
 } motion;
 static ww_frame_t frame;
 
-static uint32_t turned(const uint8_t speed[2], uint32_t dt) {
-    uint32_t v = (uint32_t)speed[0] * 65536u + (uint32_t)(speed[1] - speed[0]) * (uint32_t)motion.level;
-    return (v >> 8) * dt / 1000u * 182u; /* 65536 / 360 = 182 */
+static uint8_t is_timed(uint32_t gap) {
+    return (gap >= 97 && gap < 130) || (gap >= 490 && gap < 600);
+}
+
+static void burst(void) {
+    motion.boost += (BOOST_MAX * 256 - motion.boost) / BURST;
+}
+
+/* The display state has no key counter. A redraw outside the 100 or 500 ms rhythm of the animation means input, so it
+ * counts as one key. A half that is told the typing speed, but is not redrawn for each key, gets its bursts at the
+ * rate of that speed instead, for as long as the speed keeps changing. */
+static void count_keys(const ksm_state_t *s, uint32_t dt) {
+    uint32_t now = s->now_ms;
+    if (s->wpm != motion.wpm) motion.wpm_ms = now;
+    motion.wpm = s->wpm;
+    if (dt && !is_timed(dt) && !is_timed(now - motion.tick_ms)) {
+        motion.key_ms = now;
+        burst();
+    } else if (dt) {
+        motion.tick_ms = now;
+    }
+    if (now - motion.key_ms > 500 && now - motion.wpm_ms < 2500) {
+        motion.owed += s->wpm * (dt < 500 ? dt : 500); /* 5 keys per word: one key every 12000 / wpm ms */
+        for (; motion.owed >= 12000; motion.owed -= 12000) burst();
+    }
 }
 
 static ww_pose_t advance(const ksm_state_t *s) {
     uint32_t dt = s->now_ms - motion.last_ms;
     motion.last_ms = s->now_ms;
-    /* Redraws come every 100 ms after recent input and every 500 ms later on. An earlier one means an event. */
-    uint8_t event = dt > 0 && dt < 85, recent = dt < 200;
+    count_keys(s, dt);
     if (dt > 250) dt = 250; /* slow motion at 2 frames per second, no jump after a pause */
 
-    int32_t target = (s->wpm < FULL_WPM ? s->wpm : FULL_WPM) * 65536 / FULL_WPM;
-    if (!s->wpm && recent) target = OWN_KEYS_LEVEL * 256;
-    motion.level += (target - motion.level) / 16 * (int32_t)dt / (target > motion.level ? 400 : 1500) * 16;
-    motion.kick -= 65536 / KICK_MS * (int32_t)dt;
-    if (motion.kick < 0) motion.kick = 0;
-    if (event) motion.kick = 65536;
+    /* One clock for all layers, so typing never changes how they move against each other. */
+    int32_t step = (int32_t)dt * (256 + motion.boost / 256) * 182 / 1000; /* 65536 / 360 = 182 */
+    motion.cloud += (uint32_t)(step * SPEED_CLOUD);
+    motion.bass += (uint32_t)(step * SPEED_BASS);
+    motion.supersaw += (uint32_t)(step * SPEED_SUPERSAW);
 
-    motion.white += turned(SPEED_WHITE, dt);
-    motion.magenta += turned(SPEED_MAGENTA, dt);
-    motion.cyan -= turned(SPEED_CYAN, dt);
-    return (ww_pose_t){(uint16_t)(motion.white >> 8), (uint16_t)(motion.magenta >> 8), (uint16_t)(motion.cyan >> 8),
-                       (uint16_t)(256 + ((BASS_SWELL * motion.level) >> 16)),
-                       (uint16_t)(256 + ((LEAD_SWELL * motion.level + LEAD_KICK * motion.kick) >> 16))};
+    uint16_t height = (uint16_t)(256 + SWELL * (motion.boost / 256) / BOOST_MAX);
+    motion.boost -= motion.boost / 256 * (int32_t)dt * 256 / FADE_MS;
+    return (ww_pose_t){(uint16_t)(motion.cloud >> 8), (uint16_t)(motion.bass >> 8), (uint16_t)(motion.supersaw >> 8),
+                       height, height};
 }
 
 static const uint8_t STARS[][2] = {
