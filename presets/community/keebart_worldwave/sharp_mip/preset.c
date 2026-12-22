@@ -415,16 +415,17 @@ static inline uint64_t ww_mono_row(const ww_frame_t *f, int y) {
 #define DARK 1 /* 1 = bright symbol on a dark screen, 0 = dark ink on the silver screen */
 
 /* The loop: degrees per second at rest, negative = clockwise around the pole. */
-#define SPEED_CLOUD (-3)
-#define SPEED_BASS 15
-#define SPEED_SUPERSAW (-20)
+#define SPEED_CLOUD (-6)
+#define SPEED_BASS 30 /* a peak crosses the front of the planet, 180 degrees, in 6 seconds */
+#define SPEED_SUPERSAW (-40)
 #define FRAME_MS 33
-#define LOOP_FRAMES 3600 /* 120 seconds at 30 frames per second, after which all layers are back at the start */
+#define KEY_MS 24 /* a redraw this soon after the last timed one is a key press */
+#define LOOP_FRAMES 1800 /* 60 seconds at 30 frames per second, after which all layers are back at the start */
 
-/* Key bursts: frames of the loop skipped per frame shown. The Supersaw moves 2/3 degree per loop frame and repeats every
- * 20 degrees, so skipping more than about 12 at once would make it seem to turn backwards. */
-#define SKIP_PER_KEY 3
-#define SKIP_MAX 8
+/* Key bursts: frames of the loop skipped per frame shown. The Supersaw moves 4/3 degrees per loop frame and repeats every
+ * 20 degrees, so skipping more than about 6 at once would make it seem to turn backwards. */
+#define SKIP_PER_KEY 2
+#define SKIP_MAX 5
 #define FADE_MS 200 /* the skipping falls to about a third in this time */
 #define SWELL 128   /* added to the height of both waves at SKIP_MAX, 256 = as drawn */
 
@@ -890,9 +891,10 @@ static uint16_t angle(int32_t speed) {
 static ww_pose_t advance(uint32_t now) {
     uint32_t dt = now - motion.last_ms;
     motion.last_ms = now;
-    /* The display state has no key counter, but a key press redraws the screen at once. So a redraw that comes before
-     * the next frame is due is a key press. One press can cause two redraws in quick succession. */
-    if (dt < FRAME_MS - 2 && now - motion.timed_ms < FRAME_MS - 2) {
+    /* The display state has no key counter, but a key press redraws the screen at once. So a redraw that comes well before
+     * the next frame is due is a key press. The margin matters: a simulator on a 165 or 240 Hz screen draws a frame
+     * every 29 or 30 ms, and taking those for key presses would keep the symbol at top speed. One press can cause two redraws in quick succession. */
+    if (dt < KEY_MS && now - motion.timed_ms < KEY_MS) {
         if (now - motion.key_ms > 15) {
             motion.key_ms = now;
             motion.skip += SKIP_PER_KEY * 256;
