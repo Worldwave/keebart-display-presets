@@ -631,9 +631,31 @@
         else renderLive();
       }
 
+      // A key press redraws at once. In a smooth design that is an extra frame, and the regular ones keep their rhythm.
+      function renderKey() {
+        const regular = lastDraw;
+        renderNow();
+        if (motion() === "smooth") lastDraw = regular;
+        else dirty = true;
+      }
+
       function pushWpmSample(val) {
         state.wpm = Math.max(0, Math.min(150, val));
         state.wpmHist = state.wpmHist.slice(1).concat([state.wpm]);
+      }
+
+      // Typing speed over the last 3 seconds. A value set by hand stays until the next key press.
+      let keyTimes = [];
+      function countKey() { keyTimes.push(performance.now()); updateWpm(); }
+      function updateWpm() {
+        if (!keyTimes.length) return;
+        const now = performance.now();
+        keyTimes = keyTimes.filter(t => now - t < 3000);
+        const wpm = keyTimes.length * 4; // 5 keys per word
+        if (wpm === state.wpm) return;
+        pushWpmSample(wpm);
+        syncControlsFromState();
+        if (motion() !== "smooth") dirty = true; // smooth designs take an extra redraw for a key press
       }
 
       function bindUi() {
@@ -744,12 +766,13 @@
           state.lastKey = e.target.value; dirty = true; renderNow();
         });
         $("wpm-slider").addEventListener("input", (e) => {
+          keyTimes = [];
           pushWpmSample(Number(e.target.value));
           syncControlsFromState(); dirty = true; renderNow();
         });
 
         $("btn-burst").addEventListener("click", () => {
-          state.burstUntil = performance.now() + 2600;
+          state.burstUntil = performance.now() + 12000;
         });
 
         $("btn-pause").addEventListener("click", () => {
@@ -815,10 +838,9 @@
           state.lastKey = label;
           state.lastPressMs = state.nowMs;
           if ((state.leftPresses + state.rightPresses) % 2 === 0) state.leftPresses++; else state.rightPresses++;
-          pushWpmSample(Math.min(135, Math.max(48, state.wpm + 6)));
+          countKey();
           syncControlsFromState();
-          dirty = true;
-          renderNow();
+          renderKey();
         });
       }
 
@@ -882,16 +904,18 @@
           if (!state.paused) {
             state.nowMs = Math.floor(now - state.startMs) + 3200;
           }
-          if (!state.paused && now < state.burstUntil && now - lastBurstStep > 160) {
+          if (!state.paused && now < state.burstUntil && now - lastBurstStep > 105) {
             lastActivity = state.nowMs;
             lastBurstStep = now;
             state.lastKey = burstKeys[burstIdx++ % burstKeys.length];
             state.lastPressMs = state.nowMs;
             if (burstIdx % 2 === 0) state.leftPresses++; else state.rightPresses++;
-            pushWpmSample(62 + ((burstIdx * 11) % 42));
+            countKey();
             syncControlsFromState();
-            dirty = true;
+            if (motion() === "smooth") renderKey();
+            else dirty = true;
           }
+          if (!state.paused) updateWpm();
           const delay = cadence();
           const shouldRender = dirty || (delay && now - lastDraw >= delay);
           if (!shouldRender && mode === "live" && !inFlight && now - lastLivePoll > 700) {

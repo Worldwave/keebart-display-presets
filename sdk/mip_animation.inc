@@ -7,6 +7,21 @@ static atomic_t kb_last_input;
 static void kb_animate(struct k_work *work);
 static K_WORK_DELAYABLE_DEFINE(kb_frame_work, kb_animate);
 
+#ifdef KB_ANIMATION_SMOOTH
+static void kb_draw_key(struct k_work *work);
+static K_WORK_DEFINE(kb_key_work, kb_draw_key);
+static uint32_t kb_due; // when the next regular frame should start
+
+// The extra frame for a key press. It leaves the regular frames alone, so typing does not disturb their rhythm.
+static void kb_draw_key(struct k_work *work) {
+    (void)work;
+    enum zmk_activity_state activity = zmk_activity_get_state();
+    if (studio_splash_active || activity == ZMK_ACTIVITY_SLEEP ||
+        (activity == ZMK_ACTIVITY_IDLE && ks_power_display_blank())) return;
+    studio_mip_flush();
+}
+#endif
+
 static void kb_animate(struct k_work *work) {
     (void)work;
     enum zmk_activity_state activity = zmk_activity_get_state();
@@ -15,11 +30,13 @@ static void kb_animate(struct k_work *work) {
     uint32_t delay = kb_frame_delay(k_uptime_get_32() - (uint32_t)atomic_get(&kb_last_input));
     if (!delay) return;
 #ifdef KB_ANIMATION_SMOOTH
-    // Count the time spent drawing toward the frame, or 30 fps would drift well below target.
-    uint32_t started = k_uptime_get_32();
+    // Count from when this frame was due, not from when it is done, or 30 fps would drift well below target.
+    uint32_t now = k_uptime_get_32();
+    if (now - kb_due > 2u * delay) kb_due = now; // the first frame, or one after a pause
+    kb_due += delay;
     studio_mip_flush();
-    uint32_t spent = k_uptime_get_32() - started;
-    delay = spent < delay ? delay - spent : 1u;
+    int32_t wait = (int32_t)(kb_due - k_uptime_get_32());
+    delay = wait > 0 ? (uint32_t)wait : 1u;
 #else
     studio_mip_flush();
 #endif
@@ -34,7 +51,13 @@ static int kb_animation_event(const zmk_event_t *eh) {
     if (key && !key->state) return ZMK_EV_EVENT_BUBBLE;
     uint32_t now = k_uptime_get_32();
     uint32_t last = (uint32_t)atomic_set(&kb_last_input, now);
-    // Never push an already running animation back on each keypress. Smooth designs do redraw at once.
+#ifdef KB_ANIMATION_SMOOTH
+    if (key && k_work_delayable_is_pending(&kb_frame_work)) {
+        k_work_submit_to_queue(zmk_display_work_q(), &kb_key_work);
+        return ZMK_EV_EVENT_BUBBLE;
+    }
+#endif
+    // Never push an already running animation back on each keypress.
     if (!key || kb_frame_delay(now - last) != 100u || !k_work_delayable_is_pending(&kb_frame_work)) {
         k_work_reschedule_for_queue(zmk_display_work_q(), &kb_frame_work, K_NO_WAIT);
     }
