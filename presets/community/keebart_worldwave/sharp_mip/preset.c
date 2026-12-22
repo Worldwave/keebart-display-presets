@@ -17,6 +17,7 @@
 #define FAST
 #endif
 #define WW_FAST FAST
+#define WW_WIDE_GAPS 1
 
 /* Pixel art Worldwave symbol, animated. Freestanding C11: integers only, no heap, no libc.
  *
@@ -337,6 +338,11 @@ static const uint8_t WW_MAP[WW_MAP_ROWS][32] = {
 #define WW_FAST
 #endif
 
+/* 1 = slightly wider gaps between the layers: they do not touch at the corners of their pixels either. */
+#ifndef WW_WIDE_GAPS
+#define WW_WIDE_GAPS 0
+#endif
+
 typedef struct {
     uint16_t cloud, bass, supersaw;     /* rotation, 65536 = one full turn. Growing = counterclockwise around the pole */
     uint16_t bass_height, saw_height;   /* of the Bass wave and the Supersaw teeth, 256 = as drawn, up to 512 */
@@ -350,11 +356,11 @@ static inline uint64_t ww_row(const uint64_t *rows, int y) {
     return y < 0 || y >= WW_SIZE ? 0 : rows[y];
 }
 
-/* Clear every pixel of `rows` that touches `other` along a side. */
+/* Clear every pixel of `rows` that touches `other` along a side, or with wide gaps also at a corner. */
 static inline void ww_keep_clear(uint64_t *rows, const uint64_t *other) {
     for (int y = 0; y < WW_SIZE; y++) {
-        uint64_t o = other[y];
-        rows[y] &= ~(o | o << 1 | o >> 1 | ww_row(other, y - 1) | ww_row(other, y + 1));
+        uint64_t o = other[y], beside = ww_row(other, y - 1) | ww_row(other, y + 1), wide = WW_WIDE_GAPS ? o | beside : o;
+        rows[y] &= ~(o | beside | wide << 1 | wide >> 1);
     }
 }
 
@@ -429,6 +435,7 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     }
     ww_keep_clear(f->bass, f->supersaw);
     ww_keep_clear(f->cloud, f->bass);
+    if (WW_WIDE_GAPS) ww_keep_clear(f->cloud, f->supersaw);
     ww_drop_specks(f->cloud);
     ww_drop_specks(f->bass);
     ww_drop_specks(f->supersaw);
