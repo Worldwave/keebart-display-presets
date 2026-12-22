@@ -1,11 +1,11 @@
-// Animation: balanced
+// Animation: smooth
 /* Generated from github.com/Worldwave/worldwave-graphics, pixel-art/keebart. Edit it there. */
 /* Keebart Worldwave, Sharp MiP 68x160.
  *
  * Left:  active layer, modifiers, locks, last key and wireless status. The layout and its drawing code come from
  *        Keebart Horizon.
- * Right: battery and split link above the pixel art Worldwave symbol in a starry sky. Every key press
- *        gives all layers the same burst of speed. Bursts add up and fade. At rest the symbol is as drawn.
+ * Right: battery and split link above the pixel art Worldwave symbol in a starry sky. It plays a loop
+ *        at 30 frames per second. Every key press skips frames of that loop for a moment, and quick presses add up.
  */
 #include "mip_canvas.h"
 /* Pixel art Worldwave symbol, animated. Freestanding C11: integers only, no heap, no libc.
@@ -406,36 +406,27 @@ static inline void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     ww_drop_specks(f->supersaw);
 }
 
-/* The pixels of a layer that have all four side neighbours in the same layer. */
-static inline uint64_t ww_inner(const uint64_t *rows, int y) {
-    uint64_t r = rows[y];
-    return r & r << 1 & r >> 1 & ww_row(rows, y - 1) & ww_row(rows, y + 1);
-}
-
-/* One row in one colour. Every layer keeps a solid outline, so that its waves stay crisp, and is filled with its
- * own pattern: Cloud solid, Supersaw with 1 dark pixel in 8 (staggered dots), Bass with 1 in 3 (diagonal lines
- * parallel to the polar axis). The patterns are fixed to the screen, so they do not shimmer. */
+/* One row in one colour: all layers solid, told apart by their shapes and the gaps between them. */
 static inline uint64_t ww_mono_row(const ww_frame_t *f, int y) {
-    const uint64_t third = 0x9249249249249249u, fourth = 0x1111111111111111u;
-    uint64_t lines = third << ((3 - y % 3) % 3);
-    uint64_t dots = y & 1 ? 0 : fourth << (y & 2);
-    return f->cloud[y] | (f->bass[y] & ~(ww_inner(f->bass, y) & lines))
-        | (f->supersaw[y] & ~(ww_inner(f->supersaw, y) & dots));
+    return f->cloud[y] | f->bass[y] | f->supersaw[y];
 }
 #endif
 
 #define DARK 1 /* 1 = bright symbol on a dark screen, 0 = dark ink on the silver screen */
 
-/* Speeds at rest in degrees per second, negative = clockwise around the pole. Typing multiplies all of them by the
- * same factor. The Supersaw repeats every 20 degrees, so beyond about 80 per second it would seem to turn backwards
- * at 10 frames per second. That sets the limit for BOOST_MAX. */
+/* The loop: degrees per second at rest, negative = clockwise around the pole. */
 #define SPEED_CLOUD (-3)
 #define SPEED_BASS 15
 #define SPEED_SUPERSAW (-20)
-#define BOOST_MAX 640  /* most speed that typing can add, 256 = once the speed at rest */
-#define BURST 6        /* each key adds 1/BURST of what is still missing to BOOST_MAX */
-#define FADE_MS 2000   /* the added speed falls to about a third in this time */
-#define SWELL 128      /* added to the height of both waves at BOOST_MAX, 256 = as drawn */
+#define FRAME_MS 33
+#define LOOP_FRAMES 3600 /* 120 seconds at 30 frames per second, after which all layers are back at the start */
+
+/* Key bursts: frames of the loop skipped per frame shown. The Supersaw moves 2/3 degree per loop frame and repeats every
+ * 20 degrees, so skipping more than about 12 at once would make it seem to turn backwards. */
+#define SKIP_PER_KEY 3
+#define SKIP_MAX 8
+#define FADE_MS 200 /* the skipping falls to about a third in this time */
+#define SWELL 128   /* added to the height of both waves at SKIP_MAX, 256 = as drawn */
 
 static void invert(uint8_t fb[KSM_FB_BYTES]) {
     for (uint32_t i = 0; i < KSM_FB_BYTES; i++) fb[i] ^= 0xFF;
@@ -885,58 +876,44 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
 /* Right half: the symbol. */
 
 static struct {
-    uint32_t last_ms, tick_ms;       /* last redraw, last timed redraw */
-    uint32_t key_ms, wpm_ms;         /* last redraw caused by input, last change of the typing speed */
-    uint32_t cloud, bass, supersaw;  /* rotations in 1/256 of the units of ww_pose_t */
-    int32_t boost;                   /* added speed in 1/256 of the units of BOOST_MAX */
-    uint32_t owed;                   /* parts of a key, 12000 = one key */
-    uint8_t wpm;
+    uint32_t last_ms, timed_ms, key_ms; /* last redraw, last timed redraw, last key press */
+    int32_t behind_ms;                  /* time not yet shown as a frame, within half a frame of 0 */
+    uint32_t frame;                     /* position in the loop */
+    uint32_t skip, skip_rest;           /* frames to skip per frame, and the part not yet skipped, in 1/256 */
 } motion;
 static ww_frame_t frame;
 
-static uint8_t is_timed(uint32_t gap) {
-    return (gap >= 97 && gap < 130) || (gap >= 490 && gap < 600);
+static uint16_t angle(int32_t speed) {
+    return (uint16_t)((int32_t)motion.frame * speed * 4096 / 675); /* 65536 / (360 degrees * 30 frames) */
 }
 
-static void burst(void) {
-    motion.boost += (BOOST_MAX * 256 - motion.boost) / BURST;
-}
-
-/* The display state has no key counter. A redraw outside the 100 or 500 ms rhythm of the animation means input, so it
- * counts as one key. A half that is told the typing speed, but is not redrawn for each key, gets its bursts at the
- * rate of that speed instead, for as long as the speed keeps changing. */
-static void count_keys(const ksm_state_t *s, uint32_t dt) {
-    uint32_t now = s->now_ms;
-    if (s->wpm != motion.wpm) motion.wpm_ms = now;
-    motion.wpm = s->wpm;
-    if (dt && !is_timed(dt) && !is_timed(now - motion.tick_ms)) {
-        motion.key_ms = now;
-        burst();
-    } else if (dt) {
-        motion.tick_ms = now;
+static ww_pose_t advance(uint32_t now) {
+    uint32_t dt = now - motion.last_ms;
+    motion.last_ms = now;
+    /* The display state has no key counter, but a key press redraws the screen at once. So a redraw that comes before
+     * the next frame is due is a key press. One press can cause two redraws in quick succession. */
+    if (dt < FRAME_MS - 2 && now - motion.timed_ms < FRAME_MS - 2) {
+        if (now - motion.key_ms > 15) {
+            motion.key_ms = now;
+            motion.skip += SKIP_PER_KEY * 256;
+            if (motion.skip > SKIP_MAX * 256) motion.skip = SKIP_MAX * 256;
+        }
+    } else {
+        motion.timed_ms = now;
     }
-    if (now - motion.key_ms > 500 && now - motion.wpm_ms < 2500) {
-        motion.owed += s->wpm * (dt < 500 ? dt : 500); /* 5 keys per word: one key every 12000 / wpm ms */
-        for (; motion.owed >= 12000; motion.owed -= 12000) burst();
-    }
-}
+    if (dt > 500) dt = FRAME_MS; /* continue where it stopped after a pause */
 
-static ww_pose_t advance(const ksm_state_t *s) {
-    uint32_t dt = s->now_ms - motion.last_ms;
-    motion.last_ms = s->now_ms;
-    count_keys(s, dt);
-    if (dt > 250) dt = 250; /* slow motion at 2 frames per second, no jump after a pause */
+    /* Round to whole frames, so that a timer that is a millisecond early or late does not make the motion stutter. */
+    motion.behind_ms += (int32_t)dt;
+    uint32_t frames = (uint32_t)(motion.behind_ms + FRAME_MS / 2) / FRAME_MS;
+    motion.behind_ms -= (int32_t)(frames * FRAME_MS);
+    motion.skip_rest += motion.skip * frames;
+    motion.frame = (motion.frame + frames + (motion.skip_rest >> 8)) % LOOP_FRAMES;
+    motion.skip_rest &= 255;
 
-    /* One clock for all layers, so typing never changes how they move against each other. */
-    int32_t step = (int32_t)dt * (256 + motion.boost / 256) * 182 / 1000; /* 65536 / 360 = 182 */
-    motion.cloud += (uint32_t)(step * SPEED_CLOUD);
-    motion.bass += (uint32_t)(step * SPEED_BASS);
-    motion.supersaw += (uint32_t)(step * SPEED_SUPERSAW);
-
-    uint16_t height = (uint16_t)(256 + SWELL * (motion.boost / 256) / BOOST_MAX);
-    motion.boost -= motion.boost / 256 * (int32_t)dt * 256 / FADE_MS;
-    return (ww_pose_t){(uint16_t)(motion.cloud >> 8), (uint16_t)(motion.bass >> 8), (uint16_t)(motion.supersaw >> 8),
-                       height, height};
+    uint16_t height = (uint16_t)(256 + SWELL * motion.skip / (SKIP_MAX * 256));
+    motion.skip = motion.skip * FADE_MS / (FADE_MS + dt);
+    return (ww_pose_t){angle(SPEED_CLOUD), angle(SPEED_BASS), angle(SPEED_SUPERSAW), height, height};
 }
 
 static const uint8_t STARS[][2] = {
@@ -968,7 +945,7 @@ void ksm_preset_render_right(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_blit_mask(fb, 51, 4, 13, 11, s->peripheral_connected ? KSM_ICON_WIFI_13X11 : KSM_ICON_OFF_13X11, 1);
     draw_stars(fb, s->now_ms);
 
-    ww_pose_t pose = advance(s);
+    ww_pose_t pose = advance(s->now_ms);
     ww_render(&frame, &pose);
     for (int y = 0; y < WW_SIZE; y++) {
         uint64_t row = ww_mono_row(&frame, y);
