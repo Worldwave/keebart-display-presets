@@ -272,7 +272,7 @@
       function cadence() {
         if (state.paused || motion() === "events") return 0;
         if (motion() === "legacy") return 50;
-        if (motion().startsWith("smooth")) return 28; // every second frame of a 60 Hz screen
+        if (motion() === "smooth") return 28; // every second frame of a 60 Hz screen
         const idle = state.nowMs - lastActivity;
         if (motion() === "balanced" && idle >= 10000) return idle < 60000 ? 500 : 0;
         return 100;
@@ -631,6 +631,14 @@
         else renderLive();
       }
 
+      // A key press redraws at once. In a smooth design that is an extra frame, and the regular ones keep their rhythm.
+      function renderKey() {
+        const regular = lastDraw;
+        renderNow();
+        if (motion() === "smooth") lastDraw = regular;
+        else dirty = true;
+      }
+
       function pushWpmSample(val) {
         state.wpm = Math.max(0, Math.min(150, val));
         state.wpmHist = state.wpmHist.slice(1).concat([state.wpm]);
@@ -647,7 +655,7 @@
         if (wpm === state.wpm) return;
         pushWpmSample(wpm);
         syncControlsFromState();
-        if (!motion().startsWith("smooth")) dirty = true; // smooth designs take an extra redraw for a key press
+        if (motion() !== "smooth") dirty = true; // smooth designs take an extra redraw for a key press
       }
 
       function bindUi() {
@@ -832,8 +840,7 @@
           if ((state.leftPresses + state.rightPresses) % 2 === 0) state.leftPresses++; else state.rightPresses++;
           countKey();
           syncControlsFromState();
-          dirty = true;
-          renderNow();
+          renderKey();
         });
       }
 
@@ -905,7 +912,8 @@
             if (burstIdx % 2 === 0) state.leftPresses++; else state.rightPresses++;
             countKey();
             syncControlsFromState();
-            dirty = true;
+            if (motion() === "smooth") renderKey();
+            else dirty = true;
           }
           if (!state.paused) updateWpm();
           const delay = cadence();

@@ -1,4 +1,4 @@
-// Animation: smooth right
+// Animation: smooth
 /* Generated from github.com/Worldwave/worldwave-graphics, symbol/pixelart/keebart. Edit it there. */
 /* Keebart Worldwave, Sharp MiP 68x160.
  *
@@ -1332,7 +1332,8 @@ static ww_pose_t advance(uint32_t now) {
     /* The display state has no key counter, but a key press redraws the screen at once. So a redraw that comes well before
      * the next frame is due is a key press. The margin matters: a simulator on a 165 or 240 Hz screen draws a frame
      * every 29 or 30 ms, and taking those for key presses would keep the symbol at top speed. One press can cause two redraws in quick succession. */
-    if (dt < KEY_MS && now - motion.timed_ms < KEY_MS) {
+    int extra = dt < KEY_MS && now - motion.timed_ms < KEY_MS;
+    if (extra) {
         if (now - motion.key_ms > 15) {
             motion.key_ms = now;
             motion.skip += SKIP_PER_KEY * 256;
@@ -1345,7 +1346,7 @@ static ww_pose_t advance(uint32_t now) {
 
     /* Round to whole frames, so that a timer that is a millisecond early or late does not make the motion stutter. */
     motion.behind_ms += (int32_t)dt;
-    uint32_t frames = (uint32_t)(motion.behind_ms + FRAME_MS / 2) / FRAME_MS;
+    uint32_t frames = extra ? 0 : (uint32_t)(motion.behind_ms + FRAME_MS / 2) / FRAME_MS; /* the loop keeps its rhythm */
     motion.behind_ms -= (int32_t)(frames * FRAME_MS);
     motion.skip_rest += motion.skip * frames;
     motion.frame = (motion.frame + frames + (motion.skip_rest >> 8)) % LOOP_FRAMES;
@@ -1382,12 +1383,12 @@ static void advance_sky(const ksm_state_t *s) {
     sky.last_ms = now;
     if (dt > 500) dt = FRAME_MS;
 
-    /* A half without the typing speed estimates it from its own key presses. It counts each as 2.75: it sees half of the
-     * keys, and advance() notices about 73% of those. 1 key adds 4 WPM, which fades within about 3 seconds. */
+    /* A half without the typing speed estimates it from its own key presses. It counts each as 2, because it sees
+     * about half of the keys. 1 key adds 4 WPM, which fades within about 3 seconds. */
     sky.keys_wpm -= sky.keys_wpm * dt / 3000;
     if (motion.key_ms != sky.key_ms) {
         sky.key_ms = motion.key_ms;
-        sky.keys_wpm += 4 * 256 * 11 / 4;
+        sky.keys_wpm += 4 * 256 * 2;
         sky.random = sky.random * 1664525 + 1013904223 + now;
     }
     int32_t wpm = s->wpm ? s->wpm : (int32_t)(sky.keys_wpm / 256);
@@ -1473,26 +1474,29 @@ static const uint8_t MARGIN[MARGIN_ROWS] = {
     5, 8, 11, 13, 14, 16, 17, 18, 19, 20, 21, 21, 22, 23, 23, 24, 24, 24, 25, 25, 25, 26, 26, 26, 26, 26, 26,
     26, 26, 26, 26, 26, 26, 25, 25, 25, 24, 24, 24, 23, 23, 22, 21, 21, 20, 19, 18, 17, 16, 14, 13, 11, 8, 5};
 
-/* The nova is a ring that slows down, widens and fades, followed by a dark ring and a weaker bright one. */
+/* The nova is a ring that slows down, widens and fades, followed by a dark ring and a weaker bright one. Distances are in 1/256
+ * pixels: whole pixels would make the rings behind the first one jump back each time the width grows. */
 typedef struct {
     int32_t x, y, r2, width, inverse, height;
-    int32_t from2, to2; /* squares of the distances between which it changes the light */
+    int32_t from2, to2; /* squares of the distances between which it changes the light, in whole pixels */
 } nova_t;
 
 static nova_t nova_now(uint32_t now) {
-    int32_t left = 256 - (int32_t)((now - sky.nova_ms) * 256 / NOVA_MS); /* 256 at the start, 0 at the end */
-    int32_t r = 2 + NOVA_RADIUS * (65536 - left * left) / 65536, width = 4 + (256 - left) * 5 / 256;
+    int32_t left = (int32_t)((NOVA_MS - (now - sky.nova_ms)) * 65536 / NOVA_MS); /* 65536 at the start, 0 at the end */
+    int32_t eased = 65536 - ((left / 2) * (left / 2) >> 14);                     /* fast, then slower: 0 to 65536 */
+    int32_t r = 2 * 256 + NOVA_RADIUS * eased / 256, width = 4 * 256 + 5 * eased / 256, r2 = r * r >> 8;
+    left >>= 8;
     return (nova_t){
-        .x = STARS[sky.star][0], .y = STARS[sky.star][1], .r2 = r * r, .width = width * 256,
-        .inverse = 32768 / r, /* turns a difference of squares into a distance in pixels, in 1/65536 */
+        .x = STARS[sky.star][0], .y = STARS[sky.star][1], .r2 = r2, .width = width,
+        .inverse = 4194304 / r, /* turns a difference of squares into a distance, in 1/32768 */
         .height = NOVA_TONES * left * (768 - left) / 512, /* fades slowly at first */
-        .from2 = r * r - 5 * width * 65536 / (32768 / r) - 1, .to2 = (r + width) * (r + width)};
+        .from2 = ((r2 - (10 * width * (r >> 4) >> 4)) >> 8) - 2, .to2 = ((r + width) * (r + width) >> 16) + 1};
 }
 
 /* The change in light at a squared distance from the nova, in 1/256 tones. */
 INLINE int32_t nova_light(const nova_t *n, int32_t d2) {
     if (d2 >= n->to2 || d2 < n->from2) return 0;
-    int32_t behind = (n->r2 - d2) * n->inverse / 256; /* distance to the front, inward, in 1/256 */
+    int32_t behind = (n->r2 - d2 * 256) * n->inverse >> 15; /* distance to the front, inward */
     int32_t w = n->width;
     if (behind < w) return n->height * (peak(behind, w) * 4) / 1024;
     if (behind < 3 * w) return n->height * (peak(behind - 2 * w, w) * -4) / 1024;
@@ -1576,8 +1580,8 @@ static FAST void draw_nebula(uint8_t fb[KSM_FB_BYTES], uint32_t now, int margin_
             continue;
         }
         /* Two slow waves that cross: one toward the lower left, one toward the lower right. */
-        r.phase1 = (uint32_t)-y * 5 + now * 256 / 2800;
-        r.phase2 = (uint32_t)-y * 2 + now * 256 / 4300;
+        r.phase1 = (uint32_t)-y * 5 + now % 2800 * 256 / 2800;
+        r.phase2 = (uint32_t)-y * 2 + now % 4300 * 256 / 4300;
 
         const uint8_t *row = NEBULA[y];
         int32_t hidden = y - margin_top; /* row of the margin */
