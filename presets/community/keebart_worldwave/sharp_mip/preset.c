@@ -2507,6 +2507,17 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define NOVA_RADIUS 84    /* how far it reaches, in pixels */
 #define NOVA_TONES 11     /* brightness at the start */
 
+/* The spectrogram of the typing on the left screen counts the key presses per keyboard column and time span and shows them as
+ * ridges: left to right = where the keys are, height = how many were pressed there, the newest line in front. The Space bar is
+ * left out, because it would outshine the rest. */
+#define SPAN_MS 5000     /* the time that one line stands for */
+#define SPANS 11         /* how many are kept and shown */
+#define COLUMNS 12       /* of the keyboard */
+#define RIDGE_STEP 3     /* pixels from one line to the next */
+#define RIDGE_SAMPLES 32 /* from left to right */
+#define RIDGE_TALL 26    /* no hill gets higher than this, in pixels */
+#define RIDGE_HALF 40    /* density at which it is half as high. One key press counts 8. */
+
 /* The picture is one string of bits, row after row, and 4 bytes can be changed at once. The compiler turns these copies into
  * single instructions. */
 static uint32_t get32(const uint8_t *p) {
@@ -2521,6 +2532,27 @@ static void put32(uint8_t *p, uint32_t v) {
 
 static void invert(uint8_t fb[KSM_FB_BYTES]) {
     for (uint32_t i = 0; i < KSM_FB_BYTES; i += 4) put32(fb + i, ~get32(fb + i));
+}
+
+/* When this half was last drawn. The two halves are separate, so each has its own. */
+typedef struct {
+    uint32_t last_ms, timed_ms, key_ms; /* last redraw, last timed redraw, last key press */
+} rhythm_t;
+
+static int key_pressed(rhythm_t *r, uint32_t now) {
+    /* The display state has no key counter, but a key press redraws the screen at once. So a redraw that comes well before
+     * the next frame is due is a key press. The margin matters: a simulator on a 165 or 240 Hz screen draws a frame
+     * every 29 or 30 ms, and taking those for key presses would keep the symbol at top speed.
+     * One press can cause two redraws in quick succession. */
+    uint32_t dt = now - r->last_ms;
+    r->last_ms = now;
+    if (dt >= KEY_MS || now - r->timed_ms >= KEY_MS) {
+        r->timed_ms = now;
+        return 0;
+    }
+    if (now - r->key_ms <= 15) return 0;
+    r->key_ms = now;
+    return 1;
 }
 
 /* 9x9 / 9x7 modifier pixel icons (MSB-first, 2 bytes per row — matches OLED Horizon) */
@@ -2566,6 +2598,48 @@ static const uint8_t KSM_ICON_GUI_9X9[18] = {
     0x7f, 0x00, /* .#######. */
     0x94, 0x80, /* #..#.#..# */
     0x63, 0x00, /* .##...##. */
+};
+
+/* 28x17 frames of the modifier keys, drawn by Adara (4 bytes per row) */
+static const uint8_t FRAME_IDLE_28X17[68] = {
+    0x30, 0x00, 0x00, 0xc0, /* ..##....................##.. */
+    0x70, 0x00, 0x00, 0xe0, /* .###....................###. */
+    0xe0, 0x00, 0x00, 0x70, /* ###......................### */
+    0xc0, 0x00, 0x00, 0x30, /* ##........................## */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0x00, 0x00, 0x00, 0x00, /* ............................ */
+    0xc0, 0x00, 0x00, 0x30, /* ##........................## */
+    0xe0, 0x00, 0x00, 0x70, /* ###......................### */
+    0x70, 0x00, 0x00, 0xe0, /* .###....................###. */
+    0x30, 0x00, 0x00, 0xc0, /* ..##....................##.. */
+};
+
+/* Held down */
+static const uint8_t FRAME_HELD_28X17[68] = {
+    0x37, 0xff, 0xfe, 0xc0, /* ..##.##################.##.. */
+    0x77, 0xff, 0xfe, 0xe0, /* .###.##################.###. */
+    0xef, 0xff, 0xff, 0x70, /* ###.####################.### */
+    0xdf, 0xff, 0xff, 0xb0, /* ##.######################.## */
+    0x3f, 0xff, 0xff, 0xc0, /* ..########################.. */
+    0xff, 0xff, 0xff, 0xf0, /* ############################ */
+    0xff, 0xff, 0xff, 0xf0, /* ############################ */
+    0xff, 0xff, 0xff, 0xf0, /* ############################ */
+    0xff, 0xff, 0xff, 0xf0, /* ############################ */
+    0xff, 0xff, 0xff, 0xf0, /* ############################ */
+    0xff, 0xff, 0xff, 0xf0, /* ############################ */
+    0xff, 0xff, 0xff, 0xf0, /* ############################ */
+    0x3f, 0xff, 0xff, 0xc0, /* ..########################.. */
+    0xdf, 0xff, 0xff, 0xb0, /* ##.######################.## */
+    0xef, 0xff, 0xff, 0x70, /* ###.####################.### */
+    0x77, 0xff, 0xfe, 0xe0, /* .###.##################.###. */
+    0x37, 0xff, 0xfe, 0xc0, /* ..##.##################.##.. */
 };
 
 /* 7x7 lock icons (1 byte per row, bits 7..1) */
@@ -2710,24 +2784,6 @@ static void ksm_stroke_rrect(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int 
     } else {
         ksm_round_rect(fb, x, y, w, h, on);
     }
-}
-
-/* Minimal corner-bracket keycap outline for calm inactive modifiers / idle chip. */
-static void draw_subtle_keycap(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int h) {
-    int x1 = x + w - 1;
-    int y1 = y + h - 1;
-    ksm_hline(fb, x + 2, y, 4, 1);
-    ksm_px(fb, x + 1, y + 1, 1);
-    ksm_vline(fb, x, y + 2, 4, 1);
-    ksm_hline(fb, x1 - 5, y, 4, 1);
-    ksm_px(fb, x1 - 1, y + 1, 1);
-    ksm_vline(fb, x1, y + 2, 4, 1);
-    ksm_hline(fb, x + 2, y1, 4, 1);
-    ksm_px(fb, x + 1, y1 - 1, 1);
-    ksm_vline(fb, x, y1 - 5, 4, 1);
-    ksm_hline(fb, x1 - 5, y1, 4, 1);
-    ksm_px(fb, x1 - 1, y1 - 1, 1);
-    ksm_vline(fb, x1, y1 - 5, 4, 1);
 }
 
 /* Text in Worldwave Pixel 2027, at most 10 pixels per letter. */
@@ -2978,67 +3034,54 @@ static void draw_host_link_icon(uint8_t fb[KSM_FB_BYTES], int x, int y, const ks
     }
 }
 
-/* Crisp 17x17 (r=8) Bluetooth constellation ring, matching nice!view's iconic geometry.
- * Solid ring = connected; 8-segment dashed ring = bonded; no ring = open.
- */
-static void draw_profile_ring(uint8_t fb[KSM_FB_BYTES], int cx, int cy, uint8_t dashed) {
-    for (int dy = -8; dy <= 8; dy++) {
-        for (int dx = -8; dx <= 8; dx++) {
-            int d2 = dx * dx + dy * dy;
-            if (d2 >= 56 && d2 <= 70) {
-                if (dashed) {
-                    int ax = dx < 0 ? -dx : dx;
-                    int ay = dy < 0 ? -dy : dy;
-                    /* Clean 8-segment breaks along diagonals and mid-octants */
-                    if (ax == 0 || ay == 0) continue;
-                    if (ax == ay || ax == ay - 1 || ay == ax - 1) continue;
-                }
-                ksm_px(fb, cx + dx, cy + dy, 1);
-            }
-        }
-    }
-}
-
-static void draw_bt_constellation_node(uint8_t fb[KSM_FB_BYTES], int cx, int cy, uint8_t idx,
-                                       uint8_t selected, uint8_t connected, uint8_t bonded,
-                                       uint8_t is_usb) {
+/* The Bluetooth numbers in one line. In a box = in use, hollow = paired, plain = free. If the selected device isn't
+ * connected, its number blinks. */
+static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, const ksm_state_t *s) {
     char digit[2] = {(char)('1' + idx), '\0'};
-
-    /* Outer status ring (connected = solid, bonded = dashed, open = none) */
-    if (connected) {
-        draw_profile_ring(fb, cx, cy, 0);
-    } else if (bonded) {
-        draw_profile_ring(fb, cx, cy, 1);
-    }
-
-    /* Selected: a filled disc with a dark figure over Bluetooth, or a line under the figure over USB. */
-    int filled = selected && !is_usb;
-    if (filled) {
-        for (int dy = -6; dy <= 6; dy++) {
-            for (int dx = -6; dx <= 6; dx++) {
-                if (dx * dx + dy * dy <= 41) ksm_px(fb, cx + dx, cy + dy, 1);
-            }
-        }
-    }
+    int connected = s->profiles_connected >> idx & 1, paired = connected || (s->profiles_bonded >> idx & 1);
+    int selected = s->transport == KSM_TRANSPORT_BLE && idx == s->active_profile;
+    if (selected && !connected && s->now_ms % 1200 >= 800) return;
+    int boxed = selected && connected, hollow = paired && !boxed;
+    if (boxed) ksm_fill_rrect(fb, x, y, 12, 11, 1, 1);
     /* Center what is lit of the figure: the 1 has empty columns on its left. */
     const ww_font7_glyph_t *glyph = ww_font7_glyph(digit[0]);
     int first = 0;
     while (first < glyph->width && !glyph->cols[first]) first++;
-    pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, !filled};
-    ww_font7_text(pen_px, &pen, cx - first - (glyph->width - first) / 2, cy - 3, digit);
-    if (selected && is_usb) ksm_hline(fb, cx - 1, cy + 5, 3, 1);
+    int left = x + (12 + first - glyph->width) / 2 - first;
+    pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, 1};
+    for (int i = 0; hollow && i < 9; i++) { /* the outline is the figure, shifted by 1 pixel in all directions */
+        ww_font7_text(pen_px, &pen, left + i % 3 - 1, y + 2 + i / 3 - 1, digit);
+    }
+    pen.on = !boxed && !hollow;
+    ww_font7_text(pen_px, &pen, left, y + 2, digit);
+}
+
+/* The bar behind the layer name, as wide as the screen, with crossed corners. */
+static void draw_layer_bar(uint8_t fb[KSM_FB_BYTES], int y) {
+    const int right = (int)KSM_WIDTH - 1;
+    ksm_fill_rect(fb, 0, y + 4, right + 1, 9, 1);
+    for (int i = 0; i < 2; i++) {
+        int edge = i ? y + 16 : y, in = i ? -1 : 1;
+        ksm_px(fb, 0, edge, 1), ksm_px(fb, right, edge, 1);
+        ksm_px(fb, 1, edge + in, 1), ksm_px(fb, right - 1, edge + in, 1);
+        ksm_px(fb, 0, edge + 2 * in, 1), ksm_px(fb, right, edge + 2 * in, 1);
+        ksm_hline(fb, 2, edge + 2 * in, right - 3, 1);
+        ksm_hline(fb, 0, edge + 3 * in, 2, 1), ksm_hline(fb, right - 1, edge + 3 * in, 2, 1);
+    }
+}
+
+/* The line above the last key, with ends that bend up. */
+static void draw_key_line(uint8_t fb[KSM_FB_BYTES], int y) {
+    const int right = (int)KSM_WIDTH - 1;
+    for (int i = 0; i < 3; i++) ksm_px(fb, i, y + i, 1), ksm_px(fb, right - i, y + i, 1);
+    ksm_hline(fb, 3, y + 3, right - 5, 1);
 }
 
 static void draw_mod_tile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t active,
                           const uint8_t *icon, int iw, int ih) {
     const int w = 28, h = 17;
-    if (active) {
-        ksm_fill_rrect(fb, x, y, w, h, 3, 1);
-        ksm_blit_mask(fb, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih, icon, 0);
-    } else {
-        draw_subtle_keycap(fb, x, y, w, h);
-        ksm_blit_mask(fb, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih, icon, 1);
-    }
+    ksm_blit_mask(fb, x, y, w, h, active ? FRAME_HELD_28X17 : FRAME_IDLE_28X17, 1);
+    ksm_blit_mask(fb, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih, icon, !active);
 }
 
 static void draw_lock_slot(uint8_t fb[KSM_FB_BYTES], int cx, int cy, uint8_t active,
@@ -3054,6 +3097,109 @@ static void draw_lock_slot(uint8_t fb[KSM_FB_BYTES], int cx, int cy, uint8_t act
     }
 }
 
+/* The keyboard column of a key, 0..11, or -1 for keys that do not count. The display state has the name of the key but not its
+ * place, so this assumes QWERTY. */
+static int key_column(const char *key) {
+    static const char ROWS[][14] = {"`1234567890-=", "~!@#$%^&*()_+", " QWERTYUIOP[]", " ASDFGHJKL;'", " ZXCVBNM,./",
+                                    " ASDFGHJKL:\"", " ZXCVBNM<>?"};
+    for (int i = 0; key[i]; i++) { /* of Ctrl+S, the S */
+        if (key[i] == '+' && i && key[i + 1]) key += i + 1, i = 0;
+    }
+    if (!key[0]) return -1;
+    if (!key[1]) {
+        char c = key[0] >= 'a' && key[0] <= 'z' ? (char)(key[0] - 32) : key[0];
+        if (c == ' ') return -1;
+        for (unsigned row = 0; row < sizeof(ROWS) / sizeof(ROWS[0]); row++) {
+            for (int i = 0; ROWS[row][i]; i++) {
+                if (ROWS[row][i] == c) return i < COLUMNS ? i : COLUMNS - 1;
+            }
+        }
+        return -1;
+    }
+    if (same_text(key, "ESC") || same_text(key, "ESCAPE")) return 0;
+    int known = find_key(key);
+    switch (known < 0 ? 0 : KEYS[known].symbol[0]) {
+    case 9: return -1;                          /* Space */
+    case 8: case 10: case 11: case 14: return 0; /* Tab, Shift, Ctrl, Caps */
+    case 12: return 4;                          /* Alt */
+    case 13: return 5;                          /* Gui */
+    case 1: return 7;                           /* arrows, as H J K L */
+    case 4: return 8;
+    case 3: return 9;
+    case 2: return 10;
+    default: return COLUMNS - 1;
+    }
+}
+
+static struct {
+    rhythm_t redraws;
+    uint32_t since_ms;               /* start of the newest time span */
+    uint32_t name, named_ms;         /* of the last key, as a number, and since when */
+    uint8_t waiting;                 /* whether a key press is not counted yet */
+    uint8_t presses[SPANS][COLUMNS]; /* [0] = newest */
+} typing;
+
+
+static void advance_typing(const ksm_state_t *s) {
+    uint32_t now = s->now_ms;
+    for (int n = 0; now - typing.since_ms >= SPAN_MS; n++) {
+        if (n == SPANS) { /* after a long pause */
+            typing.since_ms = now;
+            break;
+        }
+        typing.since_ms += SPAN_MS;
+        for (int line = SPANS - 1; line >= 0; line--) {
+            for (int i = 0; i < COLUMNS; i++) typing.presses[line][i] = line ? typing.presses[line - 1][i] : 0;
+        }
+    }
+    /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
+     * a new name counts at once, and a press without one counts as the same key again. */
+    uint32_t name = 0;
+    for (int i = 0; s->last_key[i]; i++) name = name * 31 + (uint8_t)s->last_key[i];
+    int pressed = key_pressed(&typing.redraws, now), renamed = name != typing.name;
+    typing.name = name;
+    if (renamed) typing.named_ms = now;
+    if (pressed && now - typing.named_ms > 30) typing.waiting = 1; /* else it is the redraw for that name */
+    if (!renamed && (!typing.waiting || pressed)) return;
+    typing.waiting = 0;
+    int column = key_column(s->last_key);
+    if (column >= 0 && typing.presses[0][column] < 255) typing.presses[0][column]++;
+}
+
+/* From front to back. `top` holds the highest pixel so far in each column, and what is below it stays hidden. Whatever would
+ * rise above `ceiling` is cut off. */
+FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int ceiling, int bottom, uint32_t now) {
+    static const uint8_t HILL[] = {8, 5, 2};
+    uint8_t top[KSM_WIDTH];
+    for (int x = 0; x < (int)KSM_WIDTH; x++) top[x] = (uint8_t)(bottom + 1);
+    int drift = (int)((now - typing.since_ms) * RIDGE_STEP / SPAN_MS);
+    if (drift >= RIDGE_STEP) drift = RIDGE_STEP - 1;
+    for (int line = 0; line < SPANS; line++) {
+        int height[RIDGE_SAMPLES + 1] = {0};
+        for (int c = 0; c < COLUMNS; c++) {
+            int middle = (c * (RIDGE_SAMPLES - 1) + (COLUMNS - 1) / 2) / (COLUMNS - 1);
+            for (int away = -2; typing.presses[line][c] && away <= 2; away++) {
+                if (middle + away < 0 || middle + away >= RIDGE_SAMPLES) continue;
+                height[middle + away] += typing.presses[line][c] * HILL[away < 0 ? -away : away];
+            }
+        }
+        for (int i = 0; i < RIDGE_SAMPLES; i++) height[i] = height[i] * RIDGE_TALL * 16 / (height[i] + RIDGE_HALF);
+        height[RIDGE_SAMPLES] = height[RIDGE_SAMPLES - 1];
+
+        int base = bottom - RIDGE_STEP * line - drift, before = bottom + 1;
+        for (int x = 0; x < (int)KSM_WIDTH; x++) {
+            int at = x * (RIDGE_SAMPLES - 1) * 256 / ((int)KSM_WIDTH - 1), i = at >> 8, part = at & 255;
+            int y = base - ((height[i] * (256 - part) + height[i + 1] * part + 2048) >> 12);
+            /* Join it to the column before, so that steep slopes have no holes. */
+            int from = x && before < y ? before + 1 : y, to = x && before > y ? before - 1 : y;
+            before = y;
+            if (from < ceiling) from = ceiling;
+            for (int row = from; row <= to && row < top[x]; row++) ksm_px(fb, x, row, 1);
+            if (from <= top[x]) top[x] = (uint8_t)(from - 1); /* a dark pixel, so that lines never merge */
+        }
+    }
+}
+
 void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_clear(fb);
 
@@ -3061,23 +3207,14 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     draw_bold_battery(fb, 4, 4, s->central_battery, s->central_charging);
     draw_host_link_icon(fb, 51, 4, s);
 
-    /* 2. Iconic 5-Circle Bluetooth Profile Constellation (y = 20..58) */
-    static const int8_t NODES[5][2] = {
-        {13, 28}, {54, 28}, {34, 39}, {13, 50}, {54, 50},
-    };
-    uint8_t is_usb = (s->transport == KSM_TRANSPORT_USB) ? 1u : 0u;
-    uint8_t has_transport = (s->transport != KSM_TRANSPORT_NONE) ? 1u : 0u;
-    for (uint8_t i = 0; i < 5u; i++) {
-        uint8_t bit = (uint8_t)(1u << i);
-        draw_bt_constellation_node(fb, NODES[i][0], NODES[i][1], i,
-                                   has_transport && i == s->active_profile,
-                                   (s->profiles_connected & bit) != 0,
-                                   (s->profiles_bonded & bit) != 0, is_usb);
-    }
+    /* 2. Bluetooth numbers (y = 17..27) and typing widget (y = 30..62) */
+    for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 17, i, s);
+    advance_typing(s);
+    draw_ridges(fb, 30, 62, s->now_ms);
 
-    /* 3. Active Layer Hero Pill + Geometric Layer Pips (y = 65..87) */
+    /* 3. Layer bar + Geometric Layer Pips (y = 65..87) */
     static line_t layer_line, key_line;
-    ksm_fill_rrect(fb, 1, 65, 66, 17, 4, 1);
+    draw_layer_bar(fb, 65);
     const char *lname = s->layer_name[0] ? s->layer_name : "BASE";
     draw_line(fb, 3, 62, 70, &layer_line, lname, s->now_ms, 0);
 
@@ -3109,15 +3246,14 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     draw_lock_slot(fb, 34, 138, num, 0, KSM_ICON_NUM_7X7);
     draw_lock_slot(fb, 52, 138, scrl, 0, KSM_ICON_SCRL_7X7);
 
-    /* 6. Minimal Last-Key Chip (y = 145..158) */
+    /* 6. Last key (y = 143..156) */
+    draw_key_line(fb, 143);
     if (s->last_key[0] != '\0') {
-        ksm_stroke_rrect(fb, 1, 145, 66, 14, 3, 1);
-        draw_line(fb, 3, 62, 148, &key_line, key_label(s->last_key, 62).text, s->now_ms, 1);
+        draw_line(fb, 3, 62, 150, &key_line, key_label(s->last_key, 62).text, s->now_ms, 1);
     } else {
-        draw_subtle_keycap(fb, 1, 145, 66, 14);
-        ksm_fill_rect(fb, 27, 151, 2, 2, 1);
-        ksm_fill_rect(fb, 33, 151, 2, 2, 1);
-        ksm_fill_rect(fb, 39, 151, 2, 2, 1);
+        ksm_fill_rect(fb, 27, 153, 2, 2, 1);
+        ksm_fill_rect(fb, 33, 153, 2, 2, 1);
+        ksm_fill_rect(fb, 39, 153, 2, 2, 1);
     }
     if (DARK) invert(fb);
 }
@@ -3125,7 +3261,7 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
 /* Right half: the symbol. */
 
 static struct {
-    uint32_t last_ms, timed_ms, key_ms; /* last redraw, last timed redraw, last key press */
+    rhythm_t redraws;
     int32_t behind_ms;                  /* time not yet shown as a frame, within half a frame of 0 */
     uint32_t frame;                     /* position in the loop */
     uint32_t bob;                       /* position in the up and down movement, in 1/256 frames */
@@ -3138,21 +3274,12 @@ static uint16_t angle(int32_t speed) {
 }
 
 static ww_pose_t advance(uint32_t now) {
-    uint32_t dt = now - motion.last_ms;
-    motion.last_ms = now;
-    /* The display state has no key counter, but a key press redraws the screen at once. So a redraw that comes well before
-     * the next frame is due is a key press. The margin matters: a simulator on a 165 or 240 Hz screen draws a frame
-     * every 29 or 30 ms, and taking those for key presses would keep the symbol at top speed. One press can cause two redraws in quick succession. */
-    int extra = dt < KEY_MS && now - motion.timed_ms < KEY_MS;
-    if (extra) {
-        if (now - motion.key_ms > 15) {
-            motion.key_ms = now;
-            motion.skip += SKIP_PER_KEY * 256;
-            if (motion.skip > SKIP_MAX * 256) motion.skip = SKIP_MAX * 256;
-        }
-    } else {
-        motion.timed_ms = now;
+    uint32_t dt = now - motion.redraws.last_ms;
+    if (key_pressed(&motion.redraws, now)) {
+        motion.skip += SKIP_PER_KEY * 256;
+        if (motion.skip > SKIP_MAX * 256) motion.skip = SKIP_MAX * 256;
     }
+    int extra = motion.redraws.timed_ms != now;
     if (dt > 500) dt = FRAME_MS; /* continue where it stopped after a pause */
 
     /* Round to whole frames, so that a timer that is a millisecond early or late does not make the motion stutter. */
@@ -3196,13 +3323,13 @@ static void advance_sky(const ksm_state_t *s) {
     /* A half without the typing speed estimates it from its own key presses. It counts each as 2, because it sees
      * about half of the keys. 1 key adds 4 WPM, which fades within about 3 seconds. */
     sky.keys_wpm -= sky.keys_wpm * dt / 3000;
-    if (motion.key_ms != sky.key_ms) {
-        sky.key_ms = motion.key_ms;
+    if (motion.redraws.key_ms != sky.key_ms) {
+        sky.key_ms = motion.redraws.key_ms;
         sky.keys_wpm += 4 * 256 * 2;
         sky.random = sky.random * 1664525 + 1013904223 + now;
     }
     int32_t wpm = s->wpm ? s->wpm : (int32_t)(sky.keys_wpm / 256);
-    if (!motion.key_ms || now - motion.key_ms > TYPING_MS) wpm = 0;
+    if (!motion.redraws.key_ms || now - motion.redraws.key_ms > TYPING_MS) wpm = 0;
 
     int32_t target = (wpm - GLOW_FROM_WPM) * 65536 / (GLOW_FULL_WPM - GLOW_FROM_WPM);
     if (target < 0) target = 0;
