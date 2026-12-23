@@ -432,7 +432,7 @@ static inline WW_FAST int32_t ww_crest(const int16_t *depth, int32_t lon, int32_
 static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     int16_t depth[33], tooth[32]; /* of a trough of the Bass, from its middle to the next crest, and height of the teeth */
     uint64_t rim[WW_SIZE]; /* peaks and wedges that turn away from the viewer */
-    uint64_t clean[WW_SIZE];
+    uint64_t clean[WW_SIZE], wedges[WW_SIZE]; /* the wedges of the Cloud, apart from its bands */
     for (int i = 0; i < 32; i++) {
         tooth[i] = (int16_t)(((WW_TOOTH_HEIGHT * pose->saw_height) >> 8) * WW_TOOTH[i] / 256);
     }
@@ -446,13 +446,14 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     const int16_t(*p)[2] = WW_SPHERE;
     for (int y = 0; y < WW_SIZE; y++) {
         /* The left 32 pixels, then the rest: 32-bit numbers are much faster on a microcontroller. */
-        uint32_t cloud = 0, bass = 0, supersaw = 0, edge = 0, bit = (uint32_t)1 << WW_ROWS[y][0];
+        uint32_t cloud = 0, bass = 0, supersaw = 0, wedge = 0, edge = 0, bit = (uint32_t)1 << WW_ROWS[y][0];
         int half = 0;
-        f->cloud[y] = f->bass[y] = f->supersaw[y] = rim[y] = 0;
+        wedges[y] = rim[y] = 0;
+        f->cloud[y] = f->bass[y] = f->supersaw[y] = 0;
         for (int n = WW_ROWS[y][1]; n > 0; n--, p++, bit <<= 1) {
             if (bit == 0) {
-                f->cloud[y] = cloud, f->bass[y] = bass, f->supersaw[y] = supersaw, rim[y] = edge;
-                cloud = bass = supersaw = edge = 0;
+                f->cloud[y] = cloud, f->bass[y] = bass, f->supersaw[y] = supersaw, wedges[y] = wedge, rim[y] = edge;
+                cloud = bass = supersaw = wedge = edge = 0;
                 bit = 1;
                 half = 32;
             }
@@ -467,7 +468,7 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
                 if (lat < t) {
                     supersaw |= bit;
                 } else if (lat >= ww_crest(depth, lon - pose->bass, off)) {
-                    cloud |= bit;
+                    wedge |= bit;
                     if (off > WW_RIM_FROM && off < WW_RIM_WEDGES) edge |= bit;
                 } else if (lat >= t + WW_SAW_GAP) {
                     bass |= bit;
@@ -486,6 +487,7 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
         f->cloud[y] |= (uint64_t)cloud << half;
         f->bass[y] |= (uint64_t)bass << half;
         f->supersaw[y] |= (uint64_t)supersaw << half;
+        wedges[y] |= (uint64_t)wedge << half;
         rim[y] |= (uint64_t)edge << half;
     }
     ww_keep_clear(f->bass, f->supersaw, 0);
@@ -500,20 +502,26 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
         near |= near << 2 | near >> 2;
         f->bass[y] &= clean[y] | near | rim[y];
     }
-    ww_fill_thin(f->cloud);
-    ww_keep_clear(f->cloud, f->bass, 0);
-    ww_keep_clear(f->cloud, f->supersaw, 0); /* deep wedges of a very high wave can reach it */
-    for (int y = 0; y < WW_SIZE; y++) clean[y] = f->cloud[y];
+    ww_keep_clear(wedges, f->bass, 0);
+    ww_keep_clear(wedges, f->supersaw, 0); /* deep wedges of a very high wave can reach it */
+    for (int y = 0; y < WW_SIZE; y++) clean[y] = wedges[y];
     ww_drop_thin(clean);
-    for (int y = 0; y < WW_SIZE; y++) f->cloud[y] &= clean[y] | rim[y];
-    ww_drop_specks(f->cloud);
+    for (int y = 0; y < WW_SIZE; y++) wedges[y] &= clean[y] | rim[y];
+    ww_drop_specks(wedges);
     if (WW_WIDE_GAP) { /* taken from the Bass, so that the wedges keep their size */
         for (int y = 0; y < WW_SIZE; y++) clean[y] = f->bass[y];
-        ww_keep_clear(clean, f->cloud, 1);
+        ww_keep_clear(clean, wedges, 1);
         for (int y = 0; y < WW_SIZE; y++) f->bass[y] = clean[y] | (f->bass[y] & rim[y]);
     }
     ww_drop_specks(f->bass);
     ww_drop_specks(f->supersaw);
+    /* The bands turn at another speed than the wedges. They give way to the Bass and the wedges and never shape them, so that
+     * these two stay mirror images on both sides of the axis. */
+    ww_fill_thin(f->cloud);
+    ww_keep_clear(f->cloud, f->bass, WW_WIDE_GAP);
+    ww_keep_clear(f->cloud, wedges, 0);
+    ww_drop_thin(f->cloud);
+    for (int y = 0; y < WW_SIZE; y++) f->cloud[y] |= wedges[y];
 }
 
 /* One row in one colour: all layers solid, told apart by their shapes and the gaps between them. */
