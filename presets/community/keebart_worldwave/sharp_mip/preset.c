@@ -2510,13 +2510,13 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 /* The spectrogram of the typing on the left screen counts the key presses per keyboard column and time span and shows them as
  * ridges: left to right = where the keys are, height = how many were pressed there, the newest line in front. The Space bar is
  * left out, because it would outshine the rest. */
-#define SPAN_MS 5000     /* the time that one line stands for */
+#define SPAN_MS 10000    /* the time that one line stands for */
 #define SPANS 11         /* how many are kept and shown */
 #define COLUMNS 12       /* of the keyboard */
 #define RIDGE_STEP 3     /* pixels from one line to the next */
 #define RIDGE_SAMPLES 32 /* from left to right */
 #define RIDGE_TALL 26    /* no hill gets higher than this, in pixels */
-#define RIDGE_HALF 40    /* density at which it is half as high. One key press counts 8. */
+#define RIDGE_HALF 80    /* density at which it is half as high. One key press counts 8. Doubling this halves a press. */
 
 /* The picture is one string of bits, row after row, and 4 bytes can be changed at once. The compiler turns these copies into
  * single instructions. */
@@ -3139,19 +3139,28 @@ static struct {
     uint8_t presses[SPANS][COLUMNS]; /* [0] = newest */
 } typing;
 
+/* Move the counts on by one line for each time span that has passed. */
+static void age(uint8_t presses[][COLUMNS], int lines, uint32_t *since_ms, uint32_t span_ms, uint32_t now) {
+    for (int n = 0; now - *since_ms >= span_ms; n++) {
+        if (n == lines) { /* after a long pause */
+            *since_ms = now;
+            break;
+        }
+        *since_ms += span_ms;
+        for (int line = lines - 1; line >= 0; line--) {
+            for (int i = 0; i < COLUMNS; i++) presses[line][i] = line ? presses[line - 1][i] : 0;
+        }
+    }
+}
+
+static void count(uint8_t *presses) {
+    if (*presses < 255) ++*presses;
+}
+
 
 static void advance_typing(const ksm_state_t *s) {
     uint32_t now = s->now_ms;
-    for (int n = 0; now - typing.since_ms >= SPAN_MS; n++) {
-        if (n == SPANS) { /* after a long pause */
-            typing.since_ms = now;
-            break;
-        }
-        typing.since_ms += SPAN_MS;
-        for (int line = SPANS - 1; line >= 0; line--) {
-            for (int i = 0; i < COLUMNS; i++) typing.presses[line][i] = line ? typing.presses[line - 1][i] : 0;
-        }
-    }
+    age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now);
     /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
      * a new name counts at once, and a press without one counts as the same key again. */
     uint32_t name = 0;
@@ -3163,7 +3172,8 @@ static void advance_typing(const ksm_state_t *s) {
     if (!renamed && (!typing.waiting || pressed)) return;
     typing.waiting = 0;
     int column = key_column(s->last_key);
-    if (column >= 0 && typing.presses[0][column] < 255) typing.presses[0][column]++;
+    if (column < 0) return;
+    count(&typing.presses[0][column]);
 }
 
 /* From front to back. `top` holds the highest pixel so far in each column, and what is below it stays hidden. Whatever would
