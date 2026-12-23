@@ -1,11 +1,11 @@
-// Animation: smooth
+// Animation: always
 /* Generated from github.com/Worldwave/worldwave-graphics, misc/keebart. Edit it there. */
 /* Keebart Worldwave, Sharp MiP 68x160.
  *
  * Left:  active layer, modifiers, locks, last key and wireless status. The layout and its drawing code come from
  *        Keebart Horizon.
  * Right: battery and split link above the pixel art Worldwave symbol, in front of the Orion Nebula and stars. It plays a loop
- *        at 30 frames per second. Every key press skips frames of that loop for a moment, and quick presses add up.
+ *        at 10 frames per second. Every key press speeds it up for a moment, and quick presses add up.
  *        Fast typing sends waves of light through the nebula, and at about 100 WPM a star can turn into a nova.
  */
 #include "mip_canvas.h"
@@ -2478,22 +2478,23 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define SPEED_CLOUD (-6)
 #define SPEED_BASS 30 /* a peak crosses the front of the planet, 180 degrees, in 6 seconds */
 #define SPEED_SUPERSAW (-40)
-#define FRAME_MS 33
-#define KEY_MS 24 /* a redraw this soon after the last timed one is a key press */
-#define LOOP_FRAMES 1800 /* 60 seconds at 30 frames per second, after which all layers are back at the start */
+#define FRAME_MS 100     /* between two frames of the firmware's "always" mode */
+#define KEY_MS 90        /* a redraw this soon after the last timed one is a key press */
+#define KEY_AGAIN_MS 30  /* redraws closer together than this belong to the same key press */
+#define LOOP_MS 60000    /* after which all layers are back at the start */
+#define LOOP_POSES 1800  /* the loop is drawn in this many steps, all of which were checked for loose pixels */
 
-/* Key bursts: frames of the loop skipped per frame shown. The Supersaw moves 4/3 degrees per loop frame and repeats every
- * 20 degrees, so skipping more than about 6 at once would make it seem to turn backwards. */
-#define SKIP_PER_KEY 2
-#define SKIP_MAX 5
-#define FADE_MS 200 /* the skipping falls to about a third in this time */
-#define SWELL 128   /* added to the height of both waves at SKIP_MAX, 256 = as drawn */
+/* Key bursts: extra speed, 256 = twice as fast. The Supersaw moves 4 degrees per frame at rest and repeats every 20 degrees, so
+ * at more than twice the speed it would come close to 10 degrees per frame and seem to turn backwards. */
+#define BOOST_PER_KEY 102
+#define BOOST_MAX 256
+#define FADE_MS 200 /* the extra speed falls to about a third in this time */
+#define SWELL 128   /* added to the height of both waves at BOOST_MAX, 256 = as drawn */
 
 /* The symbol floats up and down, and the shading of the nebula rises and falls with it. */
-#define BOB_FRAMES 180 /* one time up and down: 6 seconds, as long as a Bass peak takes to cross the front */
-#define BOB_PIXELS 4   /* how far it moves up, and how far down */
-#define BOB_TYPING 2   /* key bursts speed it up too, by 1/2 of what they add to the rotation */
-#define BOB_TONES 2    /* how much lighter and darker the nebula gets, fixed by SHIFTS in nebula.py */
+#define BOB_MS 6000  /* one time up and down, as long as a Bass peak takes to cross the front */
+#define BOB_PIXELS 4 /* how far it moves up, and how far down. Key bursts speed it up as much as the rotation. */
+#define BOB_TONES 2  /* how much lighter and darker the nebula gets, fixed by SHIFTS in nebula.py */
 
 /* Nebula: brightness is counted in the tones of ww_nebula.h, in 1/256 where noted. */
 #define GLOW_FROM_WPM 50 /* the waves start here and are at their full height at GLOW_FULL_WPM */
@@ -2504,7 +2505,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define NOVA_WPM 95       /* a nova is possible from this typing speed */
 #define NOVA_CHANCE 85    /* of 256, once per second */
 #define NOVA_MS 3600      /* how long a nova lasts */
-#define CORONA_FROM_MS 130 /* its star is a bright cross until here, then a white corona around a black center */
+#define CORONA_FROM_MS 200 /* its star is a bright cross until here, then a white corona around a black center */
 #define CORONA_TO_MS 1900 /* until here, then the corona closes */
 #define FLARE_MS 2200     /* and the star is as before */
 #define NOVA_PAUSE_MS 5000 /* the shortest time between two novas */
@@ -2538,25 +2539,35 @@ static void invert(uint8_t fb[KSM_FB_BYTES]) {
     for (uint32_t i = 0; i < KSM_FB_BYTES; i += 4) put32(fb + i, ~get32(fb + i));
 }
 
-/* When this half was last drawn. The two halves are separate, so each has its own. */
+/* When and with what this half was last drawn. The two halves are separate, so each has its own. */
 typedef struct {
     uint32_t last_ms, timed_ms, key_ms; /* last redraw, last timed redraw, last key press */
+    uint32_t name;                      /* of the last key, as a number */
+    uint8_t wpm, mods;
 } rhythm_t;
 
-static int key_pressed(rhythm_t *r, uint32_t now) {
+#define PRESSED 1 /* a redraw because of a key press */
+#define RENAMED 2 /* the last key has another name */
+
+static int read_redraw(rhythm_t *r, const ksm_state_t *s) {
     /* The display state has no key counter, but a key press redraws the screen at once. So a redraw that comes well before
-     * the next frame is due is a key press. The margin matters: a simulator on a 165 or 240 Hz screen draws a frame
-     * every 29 or 30 ms, and taking those for key presses would keep the symbol at top speed.
-     * One press can cause two redraws in quick succession. */
-    uint32_t dt = now - r->last_ms;
+     * the next frame is due is a key press, unless it shows a new typing speed, which the firmware works out once per second,
+     * or a modifier that was let go. One press can cause two redraws in quick succession. */
+    uint32_t now = s->now_ms, name = 0;
+    int early = now - r->last_ms < KEY_MS && now - r->timed_ms < KEY_MS;
+    int other = s->wpm != r->wpm || (r->mods & ~s->mods);
+    for (int i = 0; s->last_key[i]; i++) name = name * 31 + (uint8_t)s->last_key[i];
+    int found = name != r->name ? RENAMED : 0;
     r->last_ms = now;
-    if (dt >= KEY_MS || now - r->timed_ms >= KEY_MS) {
-        r->timed_ms = now;
-        return 0;
+    r->name = name;
+    r->wpm = s->wpm;
+    r->mods = s->mods;
+    if (!early) r->timed_ms = now;
+    if (early && !other && now - r->key_ms > KEY_AGAIN_MS) {
+        r->key_ms = now;
+        found |= PRESSED;
     }
-    if (now - r->key_ms <= 15) return 0;
-    r->key_ms = now;
-    return 1;
+    return found;
 }
 
 /* 9x9 / 9x7 modifier pixel icons (MSB-first, 2 bytes per row — matches OLED Horizon) */
@@ -2891,7 +2902,7 @@ typedef struct {
 } line_t;
 
 #define SLIDE_HOLD_MS 1000 /* a sliding text rests this long at each end */
-#define SLIDE_MS 45        /* per pixel */
+#define SLIDE_MS 100       /* per pixel: one per frame */
 
 /* How far a text that is `over` pixels too wide has moved to the left. It eases at both ends. */
 static int slide(uint32_t ms, int over) {
@@ -3138,7 +3149,7 @@ static int key_column(const char *key) {
 static struct {
     rhythm_t redraws;
     uint32_t since_ms;               /* start of the newest time span */
-    uint32_t name, named_ms;         /* of the last key, as a number, and since when */
+    uint32_t named_ms;               /* since when the last key has its name */
     uint8_t waiting;                 /* whether a key press is not counted yet */
     uint8_t presses[SPANS][COLUMNS]; /* [0] = newest */
 } typing;
@@ -3168,12 +3179,9 @@ static void advance_typing(const ksm_state_t *s) {
     age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now);
     /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
      * a new name counts at once, and a press without one counts as the same key again. */
-    uint32_t name = 0;
-    for (int i = 0; s->last_key[i]; i++) name = name * 31 + (uint8_t)s->last_key[i];
-    int pressed = key_pressed(&typing.redraws, now), renamed = name != typing.name;
-    typing.name = name;
+    int found = read_redraw(&typing.redraws, s), pressed = found & PRESSED, renamed = found & RENAMED;
     if (renamed) typing.named_ms = now;
-    if (pressed && now - typing.named_ms > 30) typing.waiting = 1; /* else it is the redraw for that name */
+    if (pressed && now - typing.named_ms > KEY_AGAIN_MS) typing.waiting = 1; /* else it is the redraw for that name */
     if (!renamed && (!typing.waiting || pressed)) return;
     typing.waiting = 0;
     int column = key_column(s->last_key);
@@ -3277,37 +3285,36 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
 
 static struct {
     rhythm_t redraws;
-    int32_t behind_ms;                  /* time not yet shown as a frame, within half a frame of 0 */
-    uint32_t frame;                     /* position in the loop */
-    uint32_t bob;                       /* position in the up and down movement, in 1/256 frames */
-    uint32_t skip, skip_rest;           /* frames to skip per frame, and the part not yet skipped, in 1/256 */
+    uint32_t loop, bob; /* positions in the loop and in the up and down movement, in 1/256 ms */
+    uint32_t boost;     /* extra speed from key presses */
 } motion;
 static ww_frame_t frame;
 
 static uint16_t angle(int32_t speed) {
-    return (uint16_t)((int32_t)motion.frame * speed * 4096 / 675); /* 65536 / (360 degrees * 30 frames) */
+    int32_t pose = (int32_t)((motion.loop >> 8) * (LOOP_POSES / 200) / (LOOP_MS / 200));
+    return (uint16_t)(pose * speed * 4096 / 675); /* 65536 / (360 degrees * 30 poses per second) */
 }
 
-static ww_pose_t advance(uint32_t now) {
-    uint32_t dt = now - motion.redraws.last_ms;
-    if (key_pressed(&motion.redraws, now)) {
-        motion.skip += SKIP_PER_KEY * 256;
-        if (motion.skip > SKIP_MAX * 256) motion.skip = SKIP_MAX * 256;
+static ww_pose_t advance(const ksm_state_t *s) {
+    uint32_t dt = s->now_ms - motion.redraws.last_ms, last_key = motion.redraws.key_ms;
+    int found = read_redraw(&motion.redraws, s);
+    /* A new name without an early redraw is a press too: it came just when a frame was due. */
+    if (found == RENAMED && s->last_key[0] && s->now_ms - last_key > KEY_AGAIN_MS) {
+        motion.redraws.key_ms = s->now_ms;
+        found |= PRESSED;
     }
-    int extra = motion.redraws.timed_ms != now;
+    if (found & PRESSED) {
+        motion.boost += BOOST_PER_KEY;
+        if (motion.boost > BOOST_MAX) motion.boost = BOOST_MAX;
+    }
     if (dt > 500) dt = FRAME_MS; /* continue where it stopped after a pause */
 
-    /* Round to whole frames, so that a timer that is a millisecond early or late does not make the motion stutter. */
-    motion.behind_ms += (int32_t)dt;
-    uint32_t frames = extra ? 0 : (uint32_t)(motion.behind_ms + FRAME_MS / 2) / FRAME_MS; /* the loop keeps its rhythm */
-    motion.behind_ms -= (int32_t)(frames * FRAME_MS);
-    motion.skip_rest += motion.skip * frames;
-    motion.frame = (motion.frame + frames + (motion.skip_rest >> 8)) % LOOP_FRAMES;
-    motion.skip_rest &= 255;
-    motion.bob = (motion.bob + (256 + motion.skip / BOB_TYPING) * frames) % (BOB_FRAMES * 256);
+    /* By the time that has really passed, so late frames and extra ones for key presses do not change the speed. */
+    motion.loop = (motion.loop + (256 + motion.boost) * dt) % (LOOP_MS * 256);
+    motion.bob = (motion.bob + (256 + motion.boost) * dt) % (BOB_MS * 256);
 
-    uint16_t height = (uint16_t)(256 + SWELL * motion.skip / (SKIP_MAX * 256));
-    motion.skip = motion.skip * FADE_MS / (FADE_MS + dt);
+    uint16_t height = (uint16_t)(256 + SWELL * motion.boost / BOOST_MAX);
+    motion.boost = motion.boost * FADE_MS / (FADE_MS + dt);
     return (ww_pose_t){angle(SPEED_CLOUD), angle(SPEED_BASS), angle(SPEED_SUPERSAW), height, height};
 }
 
@@ -3397,7 +3404,7 @@ INLINE int32_t wave(uint32_t phase) {
 
 /* Where the symbol is in its movement: 0 = middle, 64 = top, 192 = bottom. */
 static uint32_t bob_phase(void) {
-    return motion.bob / BOB_FRAMES;
+    return motion.bob / BOB_MS;
 }
 
 /* Height above the middle, in pixels. It eases in and out, so the symbol seems to hang at the top and at the bottom. */
@@ -3615,7 +3622,7 @@ static void draw_symbol(uint8_t fb[KSM_FB_BYTES], int left, int top) {
 }
 
 void ksm_preset_render_right(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
-    ww_pose_t pose = advance(s->now_ms);
+    ww_pose_t pose = advance(s);
     advance_sky(s);
     const int left = (KSM_WIDTH - WW_SIZE) / 2, top = 64 - bob(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
     draw_nebula(fb, s->now_ms, margin_top);
