@@ -272,7 +272,6 @@
       function cadence() {
         if (state.paused || motion() === "events") return 0;
         if (motion() === "legacy") return 50;
-        if (motion() === "smooth") return 28; // every second frame of a 60 Hz screen
         const idle = state.nowMs - lastActivity;
         if (motion() === "balanced" && idle >= 10000) return idle < 60000 ? 500 : 0;
         return 100;
@@ -631,12 +630,12 @@
         else renderLive();
       }
 
-      // A key press redraws at once. In a smooth design that is an extra frame, and the regular ones keep their rhythm.
-      function renderKey() {
+      // A key press redraws at once. As in the firmware, that is an extra frame, and the timed ones keep their rhythm.
+      function renderExtra() {
         const regular = lastDraw;
+        dirty = false;
         renderNow();
-        if (motion() === "smooth") lastDraw = regular;
-        else dirty = true;
+        if (cadence()) lastDraw = regular;
       }
 
       function pushWpmSample(val) {
@@ -644,18 +643,19 @@
         state.wpmHist = state.wpmHist.slice(1).concat([state.wpm]);
       }
 
-      // Typing speed over the last 3 seconds. A value set by hand stays until the next key press.
-      let keyTimes = [];
-      function countKey() { keyTimes.push(performance.now()); updateWpm(); }
+      // Typing speed over the last 3 seconds, worked out once per second. A value set by hand stays until the next key press.
+      let keyTimes = [], lastWpm = 0;
+      function countKey() { keyTimes.push(performance.now()); }
       function updateWpm() {
-        if (!keyTimes.length) return;
         const now = performance.now();
+        if (!keyTimes.length || now - lastWpm < 1000) return;
+        lastWpm = now;
         keyTimes = keyTimes.filter(t => now - t < 3000);
         const wpm = keyTimes.length * 4; // 5 keys per word
         if (wpm === state.wpm) return;
         pushWpmSample(wpm);
         syncControlsFromState();
-        if (motion() !== "smooth") dirty = true; // smooth designs take an extra redraw for a key press
+        dirty = true;
       }
 
       function bindUi() {
@@ -840,7 +840,7 @@
           if ((state.leftPresses + state.rightPresses) % 2 === 0) state.leftPresses++; else state.rightPresses++;
           countKey();
           syncControlsFromState();
-          renderKey();
+          renderExtra();
         });
       }
 
@@ -912,12 +912,12 @@
             if (burstIdx % 2 === 0) state.leftPresses++; else state.rightPresses++;
             countKey();
             syncControlsFromState();
-            if (motion() === "smooth") renderKey();
-            else dirty = true;
+            renderExtra();
           }
           if (!state.paused) updateWpm();
           const delay = cadence();
-          const shouldRender = dirty || (delay && now - lastDraw >= delay);
+          const due = delay && now - lastDraw >= delay;
+          const shouldRender = dirty || due;
           if (!shouldRender && mode === "live" && !inFlight && now - lastLivePoll > 700) {
             // Check for source edits without ticking a frozen renderer.
             lastLivePoll = now;
@@ -929,7 +929,8 @@
           if (shouldRender) {
             dirty = false;
             lastLivePoll = now;
-            renderNow();
+            if (due) renderNow();
+            else renderExtra();
           }
           requestAnimationFrame(tick);
         }
