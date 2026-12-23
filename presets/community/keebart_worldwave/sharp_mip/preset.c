@@ -34,9 +34,12 @@
 #define WW_SIZE (48)
 #define WW_CREST_COUNT (8)
 #define WW_CREST_LAT (3095)
-#define WW_CREST_HEIGHT (2822)
-#define WW_CREST_FADE_FROM (7282)
-#define WW_CREST_FADE_TO (12743)
+#define WW_CREST_HEIGHT (3095)
+#define WW_CREST_FADE_FROM (13835)
+#define WW_CREST_FADE_TO (17476)
+#define WW_CREST_WIDEN (51)
+#define WW_RIM_FROM (10012)
+#define WW_RIM_WEDGES (14564)
 #define WW_TOOTH_COUNT (18)
 #define WW_TOOTH_LAT (-6098)
 #define WW_TOOTH_HEIGHT (2002)
@@ -45,13 +48,13 @@
 #define WW_TOOTH_FADE_FROM (11287)
 #define WW_TOOTH_FADE_TO (15292)
 #define WW_SAW_GAP (546)
-#define WW_WEDGE_TOP (2803)
+#define WW_WEDGE_TOP (2949)
 #define WW_MAP_LAT (2549)
 #define WW_MAP_STEP (216)
 #define WW_MAP_ROWS (64)
 static const uint16_t WW_CREST[32] = {
-    256, 256, 256, 256, 256, 252, 248, 237, 225, 177, 128, 79, 31, 18, 5, 3,
-    0, 3, 5, 18, 31, 79, 128, 177, 225, 237, 248, 252, 256, 256, 256, 256};
+    256, 255, 253, 251, 248, 239, 230, 196, 161, 120, 79, 51, 23, 14, 5, 3,
+    0, 3, 5, 14, 23, 51, 79, 120, 161, 196, 230, 239, 248, 251, 253, 255};
 static const uint16_t WW_TOOTH[32] = {
     256, 242, 228, 214, 200, 187, 174, 161, 148, 140, 131, 122, 113, 106, 99, 92,
     84, 79, 73, 67, 61, 56, 50, 44, 38, 33, 28, 23, 18, 13, 9, 4};
@@ -424,21 +427,26 @@ static inline WW_FAST int32_t ww_crest(const int16_t *depth, int32_t lon, int32_
 
 static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     int16_t depth[32], tooth[32]; /* of the troughs between the crests of the Bass, and height of the teeth */
-    uint64_t bass_edge[WW_SIZE];
+    uint64_t rim[WW_SIZE]; /* peaks and wedges that turn away from the viewer */
+    uint64_t clean[WW_SIZE];
     for (int i = 0; i < 32; i++) {
-        depth[i] = (int16_t)(((WW_CREST_HEIGHT * pose->bass_height) >> 8) * (256 - WW_CREST[i]) / 256);
+        /* A higher wave also gets wider troughs, or the wedges of the Cloud would turn into spikes. */
+        int32_t from_trough = (i < 16 ? 16 - i : i - 16) * 256 * 256 / (256 + (pose->bass_height - 256) * WW_CREST_WIDEN / 256);
+        int k = from_trough >> 8, crest = 256;
+        if (k < 16) crest = WW_CREST[16 - k] + (WW_CREST[15 - k] - WW_CREST[16 - k]) * (from_trough & 255) / 256;
+        depth[i] = (int16_t)(((WW_CREST_HEIGHT * pose->bass_height) >> 8) * (256 - crest) / 256);
         tooth[i] = (int16_t)(((WW_TOOTH_HEIGHT * pose->saw_height) >> 8) * WW_TOOTH[i] / 256);
     }
     const int16_t(*p)[2] = WW_SPHERE;
     for (int y = 0; y < WW_SIZE; y++) {
         /* The left 32 pixels, then the rest: 32-bit numbers are much faster on a microcontroller. */
-        uint32_t cloud = 0, bass = 0, supersaw = 0, bit = (uint32_t)1 << WW_ROWS[y][0];
+        uint32_t cloud = 0, bass = 0, supersaw = 0, edge = 0, bit = (uint32_t)1 << WW_ROWS[y][0];
         int half = 0;
-        f->cloud[y] = f->bass[y] = f->supersaw[y] = 0;
+        f->cloud[y] = f->bass[y] = f->supersaw[y] = rim[y] = 0;
         for (int n = WW_ROWS[y][1]; n > 0; n--, p++, bit <<= 1) {
             if (bit == 0) {
-                f->cloud[y] = cloud, f->bass[y] = bass, f->supersaw[y] = supersaw;
-                cloud = bass = supersaw = 0;
+                f->cloud[y] = cloud, f->bass[y] = bass, f->supersaw[y] = supersaw, rim[y] = edge;
+                cloud = bass = supersaw = edge = 0;
                 bit = 1;
                 half = 32;
             }
@@ -454,11 +462,14 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
                     supersaw |= bit;
                 } else if (lat >= ww_crest(depth, lon - pose->bass, off)) {
                     cloud |= bit;
+                    if (off > WW_RIM_FROM && off < WW_RIM_WEDGES) edge |= bit;
                 } else if (lat >= t + WW_SAW_GAP) {
                     bass |= bit;
+                    if (off > WW_RIM_FROM) edge |= bit;
                 }
             } else if (lat < WW_CREST_LAT && lat < ww_crest(depth, lon - pose->bass, off)) {
                 bass |= bit;
+                if (off > WW_RIM_FROM) edge |= bit;
             } else {
                 int32_t row = (lat - WW_MAP_LAT) / WW_MAP_STEP;
                 uint8_t col = (uint8_t)((uint16_t)(lon - pose->cloud) >> 8);
@@ -469,21 +480,31 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
         f->cloud[y] |= (uint64_t)cloud << half;
         f->bass[y] |= (uint64_t)bass << half;
         f->supersaw[y] |= (uint64_t)supersaw << half;
+        rim[y] |= (uint64_t)edge << half;
     }
     ww_keep_clear(f->bass, f->supersaw, 0);
-    /* Clean up the Bass where it meets the Cloud. Its edge along the Supersaw stays as it is, for the shape of the teeth. */
-    for (int y = 0; y < WW_SIZE; y++) bass_edge[y] = f->bass[y];
-    ww_drop_thin(bass_edge);
+    /* Clean up the Bass where it meets the Cloud. Its edge along the Supersaw stays as it is, for the shape of the teeth.
+     * At the rim, thin lines stay in both: the outermost peaks and wedges are only one or two pixels wide there. */
+    for (int y = 0; y < WW_SIZE; y++) clean[y] = f->bass[y];
+    ww_drop_thin(clean);
     for (int y = 0; y < WW_SIZE; y++) {
         uint64_t near = 0;
         for (int i = y < 3 ? 0 : y - 3; i <= y + 3 && i < WW_SIZE; i++) near |= f->supersaw[i];
         near |= near << 1 | near >> 1;
         near |= near << 2 | near >> 2;
-        f->bass[y] &= bass_edge[y] | near;
+        f->bass[y] &= clean[y] | near | rim[y];
     }
     ww_fill_thin(f->cloud);
-    ww_keep_clear(f->cloud, f->bass, WW_WIDE_GAP);
-    ww_drop_thin(f->cloud);
+    ww_keep_clear(f->cloud, f->bass, 0);
+    for (int y = 0; y < WW_SIZE; y++) clean[y] = f->cloud[y];
+    ww_drop_thin(clean);
+    for (int y = 0; y < WW_SIZE; y++) f->cloud[y] &= clean[y] | rim[y];
+    ww_drop_specks(f->cloud);
+    if (WW_WIDE_GAP) { /* taken from the Bass, so that the wedges keep their size */
+        for (int y = 0; y < WW_SIZE; y++) clean[y] = f->bass[y];
+        ww_keep_clear(clean, f->cloud, 1);
+        for (int y = 0; y < WW_SIZE; y++) f->bass[y] = clean[y] | (f->bass[y] & rim[y]);
+    }
     ww_drop_specks(f->bass);
     ww_drop_specks(f->supersaw);
 }
