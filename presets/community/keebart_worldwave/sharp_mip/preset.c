@@ -2515,7 +2515,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define COLUMNS 12       /* of the keyboard */
 #define RIDGE_STEP 3     /* pixels from one line to the next */
 #define RIDGE_SAMPLES 32 /* from left to right */
-#define RIDGE_TALL 26    /* no hill gets higher than this, in pixels */
+#define RIDGE_TALL 20    /* no hill gets higher than this, in pixels */
 #define RIDGE_HALF 80    /* density at which it is half as high. One key press counts 8. Doubling this halves a press. */
 
 /* The picture is one string of bits, row after row, and 4 bytes can be changed at once. The compiler turns these copies into
@@ -3141,7 +3141,8 @@ static struct {
 
 /* Move the counts on by one line for each time span that has passed. */
 static void age(uint8_t presses[][COLUMNS], int lines, uint32_t *since_ms, uint32_t span_ms, uint32_t now) {
-    for (int n = 0; now - *since_ms >= span_ms; n++) {
+    /* Signed, so that a redraw with a slightly older time cannot look like a very long pause and clear everything. */
+    for (int n = 0; (int32_t)(now - *since_ms) >= (int32_t)span_ms; n++) {
         if (n == lines) { /* after a long pause */
             *since_ms = now;
             break;
@@ -3183,7 +3184,7 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int ceiling, int bottom, 
     uint8_t top[KSM_WIDTH];
     for (int x = 0; x < (int)KSM_WIDTH; x++) top[x] = (uint8_t)(bottom + 1);
     int drift = (int)((now - typing.since_ms) * RIDGE_STEP / SPAN_MS);
-    if (drift >= RIDGE_STEP) drift = RIDGE_STEP - 1;
+    if (drift >= RIDGE_STEP) drift = 0; /* the time is slightly older than the start of the line */
     for (int line = 0; line < SPANS; line++) {
         int height[RIDGE_SAMPLES + 1] = {0};
         for (int c = 0; c < COLUMNS; c++) {
