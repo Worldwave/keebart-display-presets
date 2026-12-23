@@ -1,5 +1,5 @@
 // Animation: smooth
-/* Generated from github.com/Worldwave/worldwave-graphics, symbol/pixelart/keebart. Edit it there. */
+/* Generated from github.com/Worldwave/worldwave-graphics, misc/keebart. Edit it there. */
 /* Keebart Worldwave, Sharp MiP 68x160.
  *
  * Left:  active layer, modifiers, locks, last key and wireless status. The layout and its drawing code come from
