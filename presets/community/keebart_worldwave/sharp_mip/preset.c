@@ -496,6 +496,7 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     }
     ww_fill_thin(f->cloud);
     ww_keep_clear(f->cloud, f->bass, 0);
+    ww_keep_clear(f->cloud, f->supersaw, 0); /* deep wedges of a very high wave can reach it */
     for (int y = 0; y < WW_SIZE; y++) clean[y] = f->cloud[y];
     ww_drop_thin(clean);
     for (int y = 0; y < WW_SIZE; y++) f->cloud[y] &= clean[y] | rim[y];
