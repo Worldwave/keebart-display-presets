@@ -3,7 +3,7 @@
   "id": "keebart_worldwave",
   "name": "Keebart Worldwave",
   "tagline": "Worldwave symbol, animated to your typing",
-  "description": "See your active layer, modifiers and last key on the left. On the right, a pixel art Worldwave symbol reacts to your typing in front of the Orion Nebula and stars.",
+  "description": "See your active layer, modifiers and last key on the left. On the right, a pixel art Worldwave symbol reacts to your typing in front of the Orion Nebula and stars. Nebula photo: KPNO/NOIRLab/NSF/AURA/Ryan Steinberg and Family/Adam Block, CC BY 4.0 (modified).",
   "displays": {
     "sharp_mip_68x160": {
       "entry": "sharp_mip/preset.c",
