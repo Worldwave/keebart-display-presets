@@ -2517,7 +2517,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
  * ridges: left to right = where the keys are, height = how many were pressed there, the newest line in front. The Space bar is
  * left out, because it would outshine the rest. */
 #define SPAN_MS 10000    /* the time that one line stands for */
-#define SPANS 11         /* how many are kept and shown */
+#define SPANS 25         /* how many are kept and shown */
 #define COLUMNS 12       /* of the keyboard */
 #define RIDGE_STEP 3     /* pixels from one line to the next */
 #define RIDGE_SAMPLES 32 /* from left to right */
@@ -2571,93 +2571,6 @@ static int read_redraw(rhythm_t *r, const ksm_state_t *s) {
     return found;
 }
 
-/* 9x9 / 9x7 modifier pixel icons (MSB-first, 2 bytes per row — matches OLED Horizon) */
-static const uint8_t KSM_ICON_SHIFT_9X9[18] = {
-    0x08, 0x00, /* ....#.... */
-    0x1c, 0x00, /* ...###... */
-    0x36, 0x00, /* ..##.##.. */
-    0x63, 0x00, /* .##...##. */
-    0xc1, 0x80, /* ##.....## */
-    0xf7, 0x80, /* ####.#### */
-    0x14, 0x00, /* ...#.#... */
-    0x14, 0x00, /* ...#.#... */
-    0x1c, 0x00, /* ...###... */
-};
-
-static const uint8_t KSM_ICON_CTRL_9X7[14] = {
-    0x08, 0x00, /* ....#.... */
-    0x1c, 0x00, /* ...###... */
-    0x36, 0x00, /* ..##.##.. */
-    0x63, 0x00, /* .##...##. */
-    0xc1, 0x80, /* ##.....## */
-    0x80, 0x80, /* #.......# */
-    0x00, 0x00,
-};
-
-static const uint8_t KSM_ICON_ALT_9X7[14] = {
-    0xe0, 0x80, /* ###.....# */
-    0x30, 0x00, /* ..##..... */
-    0x18, 0x00, /* ...##.... */
-    0x0c, 0x00, /* ....##... */
-    0x06, 0x00, /* .....##.. */
-    0x03, 0x80, /* ......### */
-    0x00, 0x00,
-};
-
-static const uint8_t KSM_ICON_GUI_9X9[18] = {
-    0x63, 0x00, /* .##...##. */
-    0x94, 0x80, /* #..#.#..# */
-    0x7f, 0x00, /* .#######. */
-    0x14, 0x00, /* ...#.#... */
-    0x14, 0x00, /* ...#.#... */
-    0x14, 0x00, /* ...#.#... */
-    0x7f, 0x00, /* .#######. */
-    0x94, 0x80, /* #..#.#..# */
-    0x63, 0x00, /* .##...##. */
-};
-
-/* 28x17 frames of the modifier keys, drawn by Adara (4 bytes per row) */
-static const uint8_t FRAME_IDLE_28X17[68] = {
-    0x30, 0x00, 0x00, 0xc0, /* ..##....................##.. */
-    0x70, 0x00, 0x00, 0xe0, /* .###....................###. */
-    0xe0, 0x00, 0x00, 0x70, /* ###......................### */
-    0xc0, 0x00, 0x00, 0x30, /* ##........................## */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0x00, 0x00, 0x00, 0x00, /* ............................ */
-    0xc0, 0x00, 0x00, 0x30, /* ##........................## */
-    0xe0, 0x00, 0x00, 0x70, /* ###......................### */
-    0x70, 0x00, 0x00, 0xe0, /* .###....................###. */
-    0x30, 0x00, 0x00, 0xc0, /* ..##....................##.. */
-};
-
-/* Held down */
-static const uint8_t FRAME_HELD_28X17[68] = {
-    0x37, 0xff, 0xfe, 0xc0, /* ..##.##################.##.. */
-    0x77, 0xff, 0xfe, 0xe0, /* .###.##################.###. */
-    0xef, 0xff, 0xff, 0x70, /* ###.####################.### */
-    0xdf, 0xff, 0xff, 0xb0, /* ##.######################.## */
-    0x3f, 0xff, 0xff, 0xc0, /* ..########################.. */
-    0xff, 0xff, 0xff, 0xf0, /* ############################ */
-    0xff, 0xff, 0xff, 0xf0, /* ############################ */
-    0xff, 0xff, 0xff, 0xf0, /* ############################ */
-    0xff, 0xff, 0xff, 0xf0, /* ############################ */
-    0xff, 0xff, 0xff, 0xf0, /* ############################ */
-    0xff, 0xff, 0xff, 0xf0, /* ############################ */
-    0xff, 0xff, 0xff, 0xf0, /* ############################ */
-    0x3f, 0xff, 0xff, 0xc0, /* ..########################.. */
-    0xdf, 0xff, 0xff, 0xb0, /* ##.######################.## */
-    0xef, 0xff, 0xff, 0x70, /* ###.####################.### */
-    0x77, 0xff, 0xfe, 0xe0, /* .###.##################.###. */
-    0x37, 0xff, 0xfe, 0xc0, /* ..##.##################.##.. */
-};
-
 /* 7x7 lock icons (1 byte per row, bits 7..1) */
 static const uint8_t KSM_ICON_CAPS_7X7[7] = {
     0x10, /* ...#... */
@@ -2705,20 +2618,6 @@ static const uint8_t KSM_ICON_WIFI_13X11[22] = {
 };
 
 /* 13x11 bold USB trident icon (MSB-first, 2 bytes per row) */
-static const uint8_t KSM_ICON_USB_13X11[22] = {
-    0x00, 0x00, /* ............. */
-    0x03, 0x80, /* ......###.... */
-    0x07, 0x80, /* .....####.... */
-    0x0c, 0x00, /* ....##....... */
-    0x78, 0x20, /* .####.....#.. */
-    0xff, 0xf8, /* ############# */
-    0x74, 0x20, /* .###.#....#.. */
-    0x03, 0x00, /* ......##..... */
-    0x01, 0xe0, /* .......####.. */
-    0x00, 0xc0, /* ........##... */
-    0x00, 0x00, /* ............. */
-};
-
 /* 13x11 bold disconnected X icon (MSB-first, 2 bytes per row) */
 static const uint8_t KSM_ICON_OFF_13X11[22] = {
     0x00, 0x00, /* ............. */
@@ -2735,18 +2634,45 @@ static const uint8_t KSM_ICON_OFF_13X11[22] = {
 };
 
 /* 13x11 open/pairing beacon icon (dashed ring + solid center dot) */
-static const uint8_t KSM_ICON_OPEN_13X11[22] = {
-    0x0f, 0x80, /* ....#####.... */
-    0x20, 0x20, /* ..#.......#.. */
-    0x40, 0x10, /* .#.........#. */
-    0x00, 0x00, /* ............. */
-    0x87, 0x08, /* #....###....# */
-    0x87, 0x08, /* #....###....# */
-    0x87, 0x08, /* #....###....# */
-    0x00, 0x00, /* ............. */
-    0x40, 0x10, /* .#.........#. */
-    0x20, 0x20, /* ..#.......#.. */
-    0x0f, 0x80, /* ....#####.... */
+/* 7x7 connection icons of the left screen */
+static const uint8_t ICON_WIFI_7X7[7] = {
+    0x7c, /* .#####. */
+    0x82, /* #.....# */
+    0x38, /* ..###.. */
+    0x44, /* .#...#. */
+    0x00, /* ....... */
+    0x10, /* ...#... */
+    0x00, /* ....... */
+};
+
+static const uint8_t ICON_USB_7X7[7] = {
+    0x10, /* ...#... */
+    0x38, /* ..###.. */
+    0x92, /* #..#..# */
+    0x92, /* #..#..# */
+    0x7c, /* .#####. */
+    0x10, /* ...#... */
+    0x38, /* ..###.. */
+};
+
+static const uint8_t ICON_OFF_7X7[7] = {
+    0x00, /* ....... */
+    0xc6, /* ##...## */
+    0x6c, /* .##.##. */
+    0x38, /* ..###.. */
+    0x6c, /* .##.##. */
+    0xc6, /* ##...## */
+    0x00, /* ....... */
+};
+
+static const uint8_t ICON_OPEN_7X7[7] = {
+    0x28, /* ..#.#.. */
+    0x44, /* .#...#. */
+    0x82, /* #.....# */
+    0x10, /* ...#... */
+    0x82, /* #.....# */
+    0x44, /* .#...#. */
+    0x28, /* ..#.#.. */
 };
 
 static void ksm_blit_mask(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int h,
@@ -2777,28 +2703,6 @@ static void ksm_fill_rrect(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int h,
             if (row == 0 || row == h - 1) inset = 1;
         }
         ksm_hline(fb, x + inset, y + row, w - 2 * inset, on);
-    }
-}
-
-static void ksm_stroke_rrect(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int h, int r,
-                             uint8_t on) {
-    if (r <= 1 || w < 6 || h < 6) {
-        ksm_round_rect(fb, x, y, w, h, on);
-        return;
-    }
-    int x1 = x + w - 1;
-    int y1 = y + h - 1;
-    if (r >= 3) {
-        ksm_hline(fb, x + 2, y, w - 4, on);
-        ksm_hline(fb, x + 2, y1, w - 4, on);
-        ksm_vline(fb, x, y + 2, h - 4, on);
-        ksm_vline(fb, x1, y + 2, h - 4, on);
-        ksm_px(fb, x + 1, y + 1, on);
-        ksm_px(fb, x1 - 1, y + 1, on);
-        ksm_px(fb, x + 1, y1 - 1, on);
-        ksm_px(fb, x1 - 1, y1 - 1, on);
-    } else {
-        ksm_round_rect(fb, x, y, w, h, on);
     }
 }
 
@@ -3031,23 +2935,30 @@ static void draw_bold_battery(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t le
     }
 }
 
-static void draw_host_link_icon(uint8_t fb[KSM_FB_BYTES], int x, int y, const ksm_state_t *s) {
-    if (s->transport == KSM_TRANSPORT_NONE) {
-        ksm_blit_mask(fb, x, y, 13, 11, KSM_ICON_OFF_13X11, 1);
-        return;
+/* The battery, as wide as the screen and 7 pixels high, with its pin at the right end. While it charges, slanted gaps move
+ * along the filling, 10 pixels per second. */
+static void draw_wide_battery(uint8_t fb[KSM_FB_BYTES], int y, uint8_t level, uint8_t charging, uint32_t now) {
+    const int body = (int)KSM_WIDTH - 2, inside = body - 4;
+    int width = level <= 100u ? (level * inside + 50) / 100 : 0;
+    int shift = (int)(now / FRAME_MS % 14);
+    ksm_round_rect(fb, 0, y, body, 7, 1);
+    ksm_fill_rect(fb, body, y + 2, 2, 3, 1);
+    if (level > 100u) ksm_hline(fb, body / 2 - 3, y + 3, 6, 1); /* not known */
+    if (level && level <= 100u && !width) width = 1;
+    for (int row = 0; row < 3; row++) {
+        for (int x = 0; x < width; x++) {
+            if (!charging || (x + row + 14 - shift) % 14 >= 2) ksm_px(fb, 2 + x, y + 2 + row, 1);
+        }
     }
-    if (s->transport == KSM_TRANSPORT_USB) {
-        ksm_blit_mask(fb, x, y, 13, 11, KSM_ICON_USB_13X11, 1);
-        return;
-    }
-    uint8_t active_bit = (uint8_t)(1u << (s->active_profile < 5u ? s->active_profile : 0u));
-    if (s->profiles_connected & active_bit) {
-        ksm_blit_mask(fb, x, y, 13, 11, KSM_ICON_WIFI_13X11, 1);
-    } else if (s->profiles_bonded & active_bit) {
-        ksm_blit_mask(fb, x, y, 13, 11, KSM_ICON_OFF_13X11, 1);
-    } else {
-        ksm_blit_mask(fb, x, y, 13, 11, KSM_ICON_OPEN_13X11, 1);
-    }
+}
+
+static void draw_connection(uint8_t fb[KSM_FB_BYTES], int x, int y, const ksm_state_t *s) {
+    uint8_t active = (uint8_t)(1u << (s->active_profile < KSM_PROFILE_COUNT ? s->active_profile : 0u));
+    const uint8_t *icon = ICON_OFF_7X7;
+    if (s->transport == KSM_TRANSPORT_USB) icon = ICON_USB_7X7;
+    else if (s->transport != KSM_TRANSPORT_NONE && (s->profiles_connected & active)) icon = ICON_WIFI_7X7;
+    else if (s->transport != KSM_TRANSPORT_NONE && !(s->profiles_bonded & active)) icon = ICON_OPEN_7X7;
+    ksm_blit_mask(fb, x, y, 7, 7, icon, 1);
 }
 
 /* The Bluetooth numbers in one line. In a box = in use, hollow = paired, plain = free. If the selected device isn't
@@ -3058,12 +2969,12 @@ static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, co
     int selected = s->transport == KSM_TRANSPORT_BLE && idx == s->active_profile;
     if (selected && !connected && s->now_ms % 1200 >= 800) return;
     int boxed = selected && connected, hollow = paired && !boxed;
-    if (boxed) ksm_fill_rrect(fb, x, y, 12, 11, 1, 1);
+    if (boxed) ksm_fill_rrect(fb, x, y, 10, 11, 1, 1);
     /* Center what is lit of the figure: the 1 has empty columns on its left. */
     const ww_font7_glyph_t *glyph = ww_font7_glyph(digit[0]);
     int first = 0;
     while (first < glyph->width && !glyph->cols[first]) first++;
-    int left = x + (12 + first - glyph->width) / 2 - first;
+    int left = x + (10 + first - glyph->width) / 2 - first;
     pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, 1};
     for (int i = 0; hollow && i < 9; i++) { /* the outline is the figure, shifted by 1 pixel in all directions */
         ww_font7_text(pen_px, &pen, left + i % 3 - 1, y + 2 + i / 3 - 1, digit);
@@ -3093,24 +3004,54 @@ static void draw_key_line(uint8_t fb[KSM_FB_BYTES], int y) {
     ksm_hline(fb, 3, y + 3, right - 5, 1);
 }
 
-static void draw_mod_tile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t active,
-                          const uint8_t *icon, int iw, int ih) {
-    const int w = 28, h = 17;
-    ksm_blit_mask(fb, x, y, w, h, active ? FRAME_HELD_28X17 : FRAME_IDLE_28X17, 1);
-    ksm_blit_mask(fb, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih, icon, !active);
+/* The modifiers in one row as wide as the screen, with slanted lines between them. A held one is filled up to these lines. */
+static void draw_modifiers(uint8_t fb[KSM_FB_BYTES], int y, uint8_t mods) {
+    static const uint8_t MASK[] = {KSM_MOD_SHIFT, KSM_MOD_CTRL, KSM_MOD_ALT, KSM_MOD_GUI}, GLYPH_X[] = {4, 22, 38, 57};
+    static const char GLYPH[][2] = {WW_FONT7_SHIFT, WW_FONT7_CTRL, WW_FONT7_ALT, WW_FONT7_GUI};
+    pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, 1};
+    for (int i = 0; i < 4; i++) {
+        int held = (mods & MASK[i]) != 0, next_held = i < 3 && (mods & MASK[i + 1]);
+        for (int row = 0; row < 9; row++) {
+            int slant = 1 - row / 3, round = row == 0 || row == 8; /* the screen's edges are straight, with a round corner */
+            int from = i ? 17 * i + slant + 1 : round, to = i < 3 ? 17 * (i + 1) + slant - 1 : (int)KSM_WIDTH - 1 - round;
+            if (held) ksm_hline(fb, from, y + row, to - from + 1, 1);
+            else if (i < 3 && !next_held) ksm_px(fb, to + 1, y + row, 1);
+        }
+        pen.on = !held;
+        ww_font7_text(pen_px, &pen, GLYPH_X[i], y + 1, GLYPH[i]);
+    }
 }
 
-static void draw_lock_slot(uint8_t fb[KSM_FB_BYTES], int cx, int cy, uint8_t active,
-                           uint8_t outline_only, const uint8_t *icon) {
-    if (active) {
-        ksm_fill_rrect(fb, cx - 8, cy - 5, 17, 11, 3, 1);
-        ksm_blit_mask(fb, cx - 3, cy - 3, 7, 7, icon, 0);
-    } else if (outline_only) {
-        ksm_stroke_rrect(fb, cx - 8, cy - 5, 17, 11, 3, 1);
-        ksm_blit_mask(fb, cx - 3, cy - 3, 7, 7, icon, 1);
-    } else {
-        ksm_fill_rect(fb, cx - 1, cy - 1, 2, 2, 1);
+#define LOCK_Y 134
+#define LOCK_TALL 9
+
+/* How far the edge of a lock tile is set in, in this row of it. An outer edge runs parallel to the bent end of the line below. */
+static int lock_inset(int row, int outer) {
+    int last = LOCK_TALL - 1;
+    if (outer && row > last - 4) return row - (last - 4);
+    return row == 0 || row == last;
+}
+
+/* The locks are three tiles in a row, as wide as the screen. place = 0..2 */
+static void draw_lock(uint8_t fb[KSM_FB_BYTES], int place, uint8_t active, uint8_t outline_only, const uint8_t *icon) {
+    static const uint8_t LEFT[] = {0, 24, 47}, WIDE[] = {21, 20, 21};
+    int x = LEFT[place], w = WIDE[place], icon_x = x + (w - 7) / 2;
+    if (!active && !outline_only) {
+        ksm_fill_rect(fb, icon_x + 2 + (place > 0), LOCK_Y + 3, 2, 2, 1);
+        return;
     }
+    for (int row = 0; row < LOCK_TALL; row++) {
+        int from = x + lock_inset(row, place == 0), to = x + w - 1 - lock_inset(row, place == 2);
+        if (active || row == 0 || row == LOCK_TALL - 1) {
+            ksm_hline(fb, from, LOCK_Y + row, to - from + 1, 1);
+        } else {
+            ksm_px(fb, from, LOCK_Y + row, 1), ksm_px(fb, to, LOCK_Y + row, 1);
+        }
+    }
+    if (!active) { /* the icon is as high as the space inside, so the outline opens around it */
+        ksm_hline(fb, icon_x - 1, LOCK_Y, 9, 0), ksm_hline(fb, icon_x - 1, LOCK_Y + LOCK_TALL - 1, 9, 0);
+    }
+    ksm_blit_mask(fb, icon_x, LOCK_Y + 1, 7, 7, icon, !active);
 }
 
 /* The keyboard column of a key, 0..11, or -1 for keys that do not count. The display state has the name of the key but not its
@@ -3227,48 +3168,32 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int ceiling, int bottom, 
 void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_clear(fb);
 
-    /* 1. Pure-Symbol Top Power & Connectivity Header (y = 4..14) */
-    draw_bold_battery(fb, 4, 4, s->central_battery, s->central_charging);
-    draw_host_link_icon(fb, 51, 4, s);
+    /* 1. Battery (y = 2..8), Bluetooth numbers and connection (y = 11..21) */
+    draw_wide_battery(fb, 2, s->central_battery, s->central_charging, s->now_ms);
+    for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 12 * i, 11, i, s);
+    draw_connection(fb, 61, 13, s);
 
-    /* 2. Bluetooth numbers (y = 17..27) and typing widget (y = 30..62) */
-    for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 17, i, s);
-    advance_typing(s);
-    draw_ridges(fb, 30, 62, s->now_ms);
-
-    /* 3. Layer bar + Geometric Layer Pips (y = 65..87) */
+    /* 2. Layer name (y = 24..40) */
     static line_t layer_line, key_line;
-    draw_layer_bar(fb, 65);
+    draw_layer_bar(fb, 24);
     const char *lname = s->layer_name[0] ? s->layer_name : "BASE";
-    draw_line(fb, 3, 62, 70, &layer_line, lname, s->now_ms, 0);
+    draw_line(fb, 3, 62, 29, &layer_line, lname, s->now_ms, 0);
 
-    uint8_t base = s->layer >= 8u ? (uint8_t)(s->layer - 7u) : 0u;
-    int px = 9;
-    for (uint8_t i = 0; i < 8u; i++) {
-        uint8_t idx = (uint8_t)(base + i);
-        if (idx == s->layer) {
-            ksm_fill_round_rect(fb, px, 85, 9, 3, 1);
-            px += 12;
-        } else {
-            ksm_fill_rect(fb, px, 86, 2, 2, 1);
-            px += 6;
-        }
-    }
+    /* 3. Typing widget (y = 43..118) */
+    advance_typing(s);
+    draw_ridges(fb, 43, 118, s->now_ms);
 
-    /* 4. Sculptural 2x2 Live Modifier Keycaps (y = 94..130) */
-    draw_mod_tile(fb, 4, 94, (s->mods & KSM_MOD_SHIFT) != 0, KSM_ICON_SHIFT_9X9, 9, 9);
-    draw_mod_tile(fb, 36, 94, (s->mods & KSM_MOD_CTRL) != 0, KSM_ICON_CTRL_9X7, 9, 7);
-    draw_mod_tile(fb, 4, 114, (s->mods & KSM_MOD_ALT) != 0, KSM_ICON_ALT_9X7, 9, 7);
-    draw_mod_tile(fb, 36, 114, (s->mods & KSM_MOD_GUI) != 0, KSM_ICON_GUI_9X9, 9, 9);
+    /* 4. Modifiers (y = 122..130) */
+    draw_modifiers(fb, 122, s->mods);
 
-    /* 5. Whisper-Quiet Lock Trio (cy = 138) */
+    /* 5. Locks (y = 134..142), as far above the line as the last key is below it */
     uint8_t caps = (s->locks & KSM_LOCK_CAPS) != 0;
     uint8_t caps_word = (s->locks & KSM_LOCK_CAPS_WORD) != 0;
     uint8_t num = (s->locks & KSM_LOCK_NUM) != 0;
     uint8_t scrl = (s->locks & KSM_LOCK_SCROLL) != 0;
-    draw_lock_slot(fb, 16, 138, caps, !caps && caps_word, KSM_ICON_CAPS_7X7);
-    draw_lock_slot(fb, 34, 138, num, 0, KSM_ICON_NUM_7X7);
-    draw_lock_slot(fb, 52, 138, scrl, 0, KSM_ICON_SCRL_7X7);
+    draw_lock(fb, 0, caps, !caps && caps_word, KSM_ICON_CAPS_7X7);
+    draw_lock(fb, 1, num, 0, KSM_ICON_NUM_7X7);
+    draw_lock(fb, 2, scrl, 0, KSM_ICON_SCRL_7X7);
 
     /* 6. Last key (y = 143..156) */
     draw_key_line(fb, 143);
