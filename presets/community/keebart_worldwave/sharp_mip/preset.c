@@ -7,6 +7,7 @@
  * Right: battery, typing speed, split link and the pixel art Worldwave symbol, in front of the Orion Nebula and stars. It plays a loop
  *        at 10 frames per second. Every key press speeds it up for a moment, and quick presses add up.
  *        Fast typing sends waves of light through the nebula, and at about 100 WPM a star can turn into a nova.
+ * Holding Shift, Ctrl, Alt and Gui together shows an easter egg on both.
  */
 #include "mip_canvas.h"
 
@@ -2544,6 +2545,45 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define RIDGE_SINK 8         /* pixels below the top where the hills start to sink */
 #define RIDGE_NUDGE 1        /* how far the last tips may reach above the top. Higher hills sink earlier. */
 
+/* The easter egg, while all four modifiers are held. Left: waves run along all ridges, supersaws at the bottom that turn into
+ * saws, then triangles, and clipped sines at the top, and two texts scroll. Right: the symbol rises out of view, the shading of the
+ * nebula stands still, novas go off by themselves, and some objects in the sky get their names. */
+#define EGG_MODS (KSM_MOD_SHIFT | KSM_MOD_CTRL | KSM_MOD_ALT | KSM_MOD_GUI)
+#define EGG_LAYER "DROPS IN THE OCEAN  RIPPLES TRANSFORM THE WATERS  FOR ETERNITY" /* in place of the layer name */
+#define EGG_KEY "WORLDWAVE.MUSIC" /* in place of the last key */
+#define EGG_LAYER_SPEED 30   /* pixels per second */
+#define EGG_KEY_SPEED 20
+#define EGG_GAP 24           /* pixels between the end of a text and its next start */
+#define EGG_SWELL_MS 700     /* the waves rise and fall in this time */
+#define EGG_TALL 10          /* height of the waves in pixels */
+#define EGG_WIDE 28          /* length of a wave in pixels */
+#define EGG_SPEED 30         /* pixels per second, to the right */
+#define EGG_STEP 6           /* pixels from one line to the next. The lines spread out, so that the waves have room. */
+#define EGG_SHIFT 4          /* how far each line is ahead of the one below, in pixels: 51 degrees of a wave */
+#define EGG_LAST 26          /* pixels between the top and the line where the waves have become clipped sines */
+#define EGG_CLIP 8           /* how hard the sines are clipped, in quarters: 4 = not at all */
+#define EGG_DETUNE_MS 4000   /* the saws that make up a supersaw drift apart and together again in this time */
+#define EGG_DETUNE 6         /* how far, in pixels */
+#define EGG_LEAVE_MS 1800    /* the symbol leaves the screen or comes back in this time */
+#define EGG_LEAVE_PIXELS 114 /* how far that is, from the lowest place where it floats, with its dark margin */
+#define EGG_TONES 0          /* the shading of the nebula while it stands still, -BOB_TONES to BOB_TONES */
+#define EGG_NOVA_MS 700      /* the first nova, after the symbol is gone */
+#define EGG_PAUSE_MS 1200    /* the shortest time between two novas, */
+#define EGG_PAUSE_MORE 4096  /* and how much longer it can be, a power of 2 */
+#define EGG_NAME_MS 200      /* from one name to the next */
+#define EGG_LINE_MS 12       /* for each pixel of its line, */
+#define EGG_LETTER_MS 25     /* and then for each letter */
+
+static int egg_held(const ksm_state_t *s) {
+    return (s->mods & EGG_MODS) == EGG_MODS;
+}
+
+/* Moves a value from 0 to 1024 or back, which takes `whole` ms. */
+static uint16_t egg_ease(uint16_t at, int up, uint32_t dt, uint32_t whole) {
+    uint32_t by = dt * 1024 / whole;
+    return (uint16_t)(up ? (at + by > 1024 ? 1024 : at + by) : (at > by ? at - by : 0));
+}
+
 /* The picture is one string of bits, row after row, and 4 bytes can be changed at once. The compiler turns these copies into
  * single instructions. */
 static uint32_t get32(const uint8_t *p) {
@@ -3074,6 +3114,14 @@ static void count(uint8_t *presses) {
 }
 
 
+/* The easter egg on the left screen. Its clock only moves on with the regular frames, 10 per second. A redraw between two frames,
+ * for a key press, must not move anything, or the screen would change more often than that. */
+static struct {
+    uint32_t last_ms, since_ms; /* last regular frame, start of the scrolling texts */
+    uint16_t swell;             /* height of the waves, 0..1024 */
+    uint8_t held;
+} egg;
+
 static void advance_typing(const ksm_state_t *s) {
     uint32_t now = s->now_ms;
     age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now);
@@ -3082,6 +3130,10 @@ static void advance_typing(const ksm_state_t *s) {
     int found = read_redraw(&typing.redraws, s), pressed = found & PRESSED, renamed = found & RENAMED;
     if (renamed) typing.named_ms = now;
     if (pressed && now - typing.named_ms > KEY_AGAIN_MS) typing.waiting = 1; /* else it is the redraw for that name */
+    if (egg_held(s) || egg.swell) { /* the easter egg leaves no traces in the ridges */
+        typing.waiting = 0;
+        return;
+    }
     if (!renamed && (!typing.waiting || pressed)) return;
     /* A press without a new name is counted one redraw late. */
     typing.waiting = 0;
@@ -3104,6 +3156,71 @@ static int ridge_drift(uint32_t now) {
     return (int)(old * RIDGE_STEP / SPAN_MS);
 }
 
+static int between_frames(const ksm_state_t *s) {
+    return typing.redraws.timed_ms != s->now_ms;
+}
+
+static void advance_egg(const ksm_state_t *s) {
+    if (between_frames(s)) return;
+    uint32_t dt = s->now_ms - egg.last_ms;
+    egg.last_ms = s->now_ms;
+    if (dt > 500) dt = FRAME_MS;
+    int held = egg_held(s);
+    if (held && !egg.held) egg.since_ms = s->now_ms;
+    egg.held = (uint8_t)held;
+    egg.swell = egg_ease(egg.swell, held, dt, EGG_SWELL_MS);
+}
+
+/* How far a text has moved to the left. It comes round again after `loop` pixels. */
+static int egg_scroll(int speed, int loop) {
+    return (int)((egg.last_ms - egg.since_ms) * (uint32_t)speed / 1000 % (uint32_t)loop);
+}
+
+static void draw_egg_text(uint8_t fb[KSM_FB_BYTES], int y, const char *text, int speed, uint8_t on) {
+    pen_t pen = {fb, 3, 64, on};
+    const int loop = text_width(text) + EGG_GAP;
+    for (int x = 3 - egg_scroll(speed, loop); x <= 64; x += loop) ww_font7_text(pen_px, &pen, x, y, text);
+}
+
+static int egg_run(void) {
+    return (int)(egg.last_ms * EGG_SPEED / 1000 % EGG_WIDE);
+}
+
+/* One saw, 0..256: it rises until it is `x` = 0 and falls at once. */
+static int32_t egg_saw(int x) {
+    return (x + 2 * EGG_WIDE - 1) % EGG_WIDE * 256 / (EGG_WIDE - 1);
+}
+
+/* One wave of a line, 0..256, with its crest at 0. `high` is how far up the line is, 0..256. Three steps lead from one shape to the
+ * next: a supersaw becomes a saw while its three saws come together, the saw a triangle while its crest moves to the middle, and
+ * the triangle a clipped sine while it gets round and flat at both ends. */
+static void egg_shape(uint8_t wave[EGG_WIDE], int32_t high) {
+    const int32_t third = 256 / 3;
+    const int32_t super = high < third / 2 ? 256 : high < third ? (third - high) * 512 / third : 0;
+    const int32_t skew = high < third ? 256 : high < 2 * third ? 256 - (high - third) * 256 / third : 0;
+    const int32_t clip = high > 2 * third ? (high - 2 * third) * 256 / (256 - 2 * third) : 0;
+    int32_t drift = (int32_t)(egg.last_ms % EGG_DETUNE_MS) * 512 / EGG_DETUNE_MS; /* 0..256 and back */
+    if (drift > 256) drift = 512 - drift;
+    const int one = 2 + drift * EGG_DETUNE / 256, two = 2 + (256 - drift) * EGG_DETUNE / 256;
+    const int32_t fall = EGG_WIDE * 128 - (EGG_WIDE * 128 - 256) * skew / 256; /* its length, in 1/256 pixels */
+    for (int x = 0; x < EGG_WIDE; x++) {
+        const int32_t at = x * 256;
+        int32_t v = at < fall ? 256 - at * 256 / fall : (at - fall) * 256 / (EGG_WIDE * 256 - fall);
+        if (super) {
+            /* Added up, the saws cancel out a little. Half as much again brings back their full height. */
+            const int32_t sum = 128 + ((egg_saw(x) + egg_saw(x - one) + egg_saw(x + two)) / 3 - 128) * 3 / 2;
+            v += (sum - v) * super / 256;
+        }
+        if (clip) {
+            int32_t bent = v * v / 256 * (768 - 2 * v) / 256; /* a triangle bent into a sine */
+            bent = 128 + (bent - 128) * EGG_CLIP / 4;
+            bent = bent < 0 ? 0 : bent > 256 ? 256 : bent;
+            v += (bent - v) * clip / 256;
+        }
+        wave[x] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+    }
+}
+
 /* From front to back. `highest` holds the highest pixel so far in each column, and what is below it stays hidden. A line
  * starts at `bottom` and is flat and gone when it arrives at `top`. In between, the tips of the last hills reach a few pixels
  * above `top`. */
@@ -3112,9 +3229,10 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
     uint8_t highest[KSM_WIDTH];
     for (int x = 0; x < (int)KSM_WIDTH; x++) highest[x] = (uint8_t)(bottom + 1);
     const int drift = ridge_drift(now);
+    const int spread = 1024 + egg.swell * (EGG_STEP - RIDGE_STEP) / RIDGE_STEP;
     const int32_t step = (RIDGE_SAMPLES - 1) * 65536 / ((int)KSM_WIDTH - 1);
     for (int line = 0; line < SPANS; line++) {
-        const int up = line * RIDGE_STEP + drift, left = bottom - top - up;
+        const int up = (line * RIDGE_STEP + drift) * spread >> 10, left = bottom - top - up;
         if (left <= 0) break;
         int32_t height[RIDGE_SAMPLES + 1] = {0}; /* 1/4096 pixels */
         for (int c = 0; c < COLUMNS; c++) {
@@ -3129,10 +3247,22 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
             height[i] = height[i] * RIDGE_TALL * 16 / (height[i] + RIDGE_HALF);
             if (height[i] > tallest) tallest = height[i];
         }
+        /* The waves of the easter egg stay below the top as well, and leave less room for the hills. A line that has
+         * no room for most of its wave is out of view. */
+        int32_t tall = EGG_TALL * egg.swell * 4; /* 1/4096 pixels */
+        if (left * 4096 < tall * 5 / 8) break;
+        if (tall > left * 4096) tall = left * 4096;
+        uint8_t wave[EGG_WIDE];
+        if (tall) {
+            /* All shapes fit into the lines that are in view: the last one is reached EGG_LAST pixels below the top. */
+            const int high = up * 256 / (bottom - top - EGG_LAST);
+            egg_shape(wave, high > 256 ? 256 : high);
+        }
+        const int behind = EGG_WIDE - egg_run() + line * (EGG_WIDE - EGG_SHIFT) % EGG_WIDE;
         /* Shrink the hills as a whole, and never cut them off. */
         int32_t sink = left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256;
         if (tallest) {
-            const int32_t room = (left + RIDGE_NUDGE) * 256 * 16 / tallest;
+            const int32_t room = ((left + RIDGE_NUDGE) * 256 - tall / 16) * 16 / tallest;
             if (sink > room) sink = room < 0 ? 0 : room;
         }
         for (int i = 0; i < RIDGE_SAMPLES; i++) height[i] *= sink;
@@ -3140,7 +3270,7 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
 
         const int inset = ridge_inset(up, RIDGE_NARROW_LOW, RIDGE_INSET_LOW) + ridge_inset(left, RIDGE_NARROW_HIGH, KSM_WIDTH / 2);
         const int first = inset, last = (int)KSM_WIDTH - 1 - inset, base = bottom - up;
-        if (!tallest) { /* a straight line */
+        if (!tallest && !tall) { /* a straight line */
             for (int x = first; x <= last; x++) {
                 if (base < highest[x]) ksm_px(fb, x, base, 1);
                 if (base <= highest[x]) highest[x] = (uint8_t)(base - 1);
@@ -3150,7 +3280,8 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
         int before = bottom + 1;
         for (int x = first; x <= last; x++) {
             const int32_t at = x * step, part = at >> 8 & 255;
-            const int32_t h = (height[at >> 16] * (256 - part) + height[(at >> 16) + 1] * part) >> 8;
+            int32_t h = (height[at >> 16] * (256 - part) + height[(at >> 16) + 1] * part) >> 8;
+            if (tall) h += wave[(x + behind) % EGG_WIDE] * (tall >> 8);
             int y = base - ((h + 2048) >> 12);
             /* Join it to the column before, so that steep slopes have no holes. */
             int from = x > first && before < y ? before + 1 : y, to = x > first && before > y ? before - 1 : y;
@@ -3181,7 +3312,8 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     /* 2. Bluetooth numbers (y = 12..25) on the bar with the layer name (y = 24..40) */
     draw_layer_bar(fb, 24);
     for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 12, i, s);
-    draw_line(fb, 3, 62, 29, &layer_line, layer_name(s), s->now_ms, 0);
+    if (egg.held) draw_egg_text(fb, 29, EGG_LAYER, EGG_LAYER_SPEED, 0);
+    else draw_line(fb, 3, 62, 29, &layer_line, layer_name(s), s->now_ms, 0);
 
     /* 3. Typing widget (y = 41..114), see draw_widget() */
 
@@ -3200,7 +3332,9 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
 
     /* 6. Last key (y = 143..156) */
     draw_key_line(fb, 143);
-    if (s->last_key[0] != '\0') {
+    if (egg.held) {
+        draw_egg_text(fb, 150, EGG_KEY, EGG_KEY_SPEED, 1);
+    } else if (s->last_key[0] != '\0') {
         draw_line(fb, 3, 62, 150, &key_line, key_label(s->last_key, 62).text, s->now_ms, 1);
     } else {
         ksm_fill_rect(fb, 27, 153, 2, 2, 1);
@@ -3230,6 +3364,7 @@ static uint32_t status_now(const ksm_state_t *s) {
     sum = mix(sum, active | (uint32_t)s->profiles_bonded << 8 | (uint32_t)s->profiles_connected << 16);
     sum = mix(sum, s->central_charging ? 1 + BATTERY_SHIFT(now) : 0);
     sum = mix(sum, waiting && BLINK(now));
+    sum = mix(sum, egg.held ? 1 + egg.last_ms - egg.since_ms : 0);
     sum = mix_text(mix_text(sum, layer_name(s)), s->last_key);
     sum = mix(sum, layer_line.over ? (uint32_t)slide(now - layer_line.since_ms, layer_line.over) : 0);
     return mix(sum, key_line.over ? (uint32_t)slide(now - key_line.since_ms, key_line.over) : 0);
@@ -3238,6 +3373,7 @@ static uint32_t status_now(const ksm_state_t *s) {
 /* The same for draw_widget(). */
 static uint32_t widget_now(uint32_t now) {
     uint32_t sum = mix_all(1, typing.presses, sizeof(typing.presses));
+    if (egg.swell) sum = mix(mix(sum, egg.swell), (uint32_t)egg_run());
     return mix(sum, (uint32_t)ridge_drift(now));
 }
 
@@ -3246,8 +3382,10 @@ static uint32_t widget_now(uint32_t now) {
 void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     static uint32_t picture, status, widget; /* as they were at the end of the last redraw */
     advance_typing(s);
+    advance_egg(s);
     uint32_t new_status = status_now(s), new_widget = widget_now(s->now_ms);
     int same = mix_all(1, fb, KSM_FB_BYTES) == picture;
+    if (same && egg.swell && between_frames(s)) return; /* a key press waits for the next frame */
     if (same && new_status == status && new_widget == widget) return;
     if (!same || new_status != status) {
         draw_status(fb, s);
@@ -3349,6 +3487,7 @@ static int advance(const ksm_state_t *s, ww_pose_t *pose) {
         wake = 1;
     }
     if (dt > 500) dt = FRAME_MS; /* continue where it stopped after a pause */
+    if (egg_held(s)) wake = 1;   /* no rest during the easter egg */
     if (wake) {
         motion.awake_ms = s->now_ms;
         if (motion.stage != MOVING) { /* go on from here */
@@ -3385,8 +3524,17 @@ typedef struct {
     uint32_t chance_ms, nova_ms; /* last throw of the dice, start of the last nova */
     uint32_t random;
     uint8_t nova, star; /* whether a nova is running, and where */
+    /* The easter egg: how far the symbol is out of view, 0..1024, since when it is gone, and when the next nova is due */
+    uint16_t away;
+    uint32_t gone_ms, next_ms;
 } sky_t;
 static sky_t sky;
+
+static void start_nova(uint32_t now) {
+    sky.nova = 1;
+    sky.nova_ms = now;
+    sky.star = NOVA_STARS[sky.random >> 23 & 1];
+}
 
 static void advance_sky(const ksm_state_t *s) {
     uint32_t now = s->now_ms, dt = now - sky.last_ms;
@@ -3403,6 +3551,8 @@ static void advance_sky(const ksm_state_t *s) {
     }
     int32_t wpm = s->wpm ? s->wpm : (int32_t)(sky.keys_wpm / 256);
     if (!motion.redraws.key_ms || now - motion.redraws.key_ms > TYPING_MS) wpm = 0;
+    const int held = egg_held(s);
+    if (held) wpm = 0; /* the easter egg has its own novas, and no waves */
 
     int32_t target = (wpm - GLOW_FROM_WPM) * 65536 / (GLOW_FULL_WPM - GLOW_FROM_WPM);
     if (target < 0) target = 0;
@@ -3417,10 +3567,22 @@ static void advance_sky(const ksm_state_t *s) {
         sky.random = sky.random * 1664525 + 1013904223;
         if (!sky.nova && (!sky.nova_ms || now - sky.nova_ms >= NOVA_MS + NOVA_PAUSE_MS) &&
             (sky.random >> 24) < NOVA_CHANCE) {
-            sky.nova = 1;
-            sky.nova_ms = now;
-            sky.star = NOVA_STARS[sky.random >> 23 & 1];
+            start_nova(now);
         }
+    }
+
+    const int was_away = sky.away == 1024;
+    sky.away = egg_ease(sky.away, held, dt, EGG_LEAVE_MS);
+    if (sky.away < 1024) return;
+    if (!was_away) {
+        sky.gone_ms = now;
+        sky.next_ms = now + EGG_NOVA_MS;
+        sky.random += now;
+    }
+    if (!sky.nova && (int32_t)(now - sky.next_ms) >= 0) {
+        sky.random = sky.random * 1664525 + 1013904223;
+        start_nova(now);
+        sky.next_ms = now + NOVA_MS + EGG_PAUSE_MS + (sky.random >> 8) % EGG_PAUSE_MORE;
     }
 }
 
@@ -3462,9 +3624,17 @@ static int bob(void) {
     return (eased * 2 * BOB_PIXELS + 128) / 256 - BOB_PIXELS;
 }
 
-/* The shading is a wide wave that moves up through the nebula, lightest behind the symbol when that is at the top. */
+/* The shading is a wide wave that moves up through the nebula, lightest behind the symbol when that is at the top. In the easter
+ * egg it turns into the same light everywhere, which stands still. */
 static int32_t shade(int32_t y) {
-    return wave(bob_phase() + (uint32_t)(y - KSM_HEIGHT / 2) * 2) * BOB_TONES * 4; /* in 1/256 tones */
+    int32_t light = wave(bob_phase() + (uint32_t)(y - KSM_HEIGHT / 2) * 2) * BOB_TONES * 4; /* in 1/256 tones */
+    return (light * (1024 - sky.away) + EGG_TONES * 256 * sky.away) / 1024;
+}
+
+/* How far the easter egg has moved the symbol up, in pixels. It eases at both ends. */
+static int egg_up(void) {
+    const uint32_t u = sky.away;
+    return (int)((u * u >> 10) * (3 * 1024 - 2 * u) / 1024 * EGG_LEAVE_PIXELS >> 10);
 }
 
 /* A triangle: 256 at 0, falling to 0 at the distance `width`. */
@@ -3680,12 +3850,12 @@ static void draw_stars(uint8_t fb[KSM_FB_BYTES], uint32_t now_ms, uint32_t still
 
 static void draw_margin(uint8_t fb[KSM_FB_BYTES], int top) {
     for (int i = 0; i < MARGIN_ROWS; i++) {
-        put_row(fb, KSM_WIDTH / 2 - 1 - MARGIN[i], top + i, ((uint64_t)1 << (2 * MARGIN[i] + 2)) - 1, 0);
+        if (top + i >= 0) put_row(fb, KSM_WIDTH / 2 - 1 - MARGIN[i], top + i, ((uint64_t)1 << (2 * MARGIN[i] + 2)) - 1, 0);
     }
 }
 
 static void draw_symbol(uint8_t fb[KSM_FB_BYTES], int left, int top) {
-    for (int y = 0; y < WW_SIZE; y++) put_row(fb, left, top + y, ww_mono_row(&frame, y), 1);
+    for (int y = top < 0 ? -top : 0; y < WW_SIZE; y++) put_row(fb, left, top + y, ww_mono_row(&frame, y), 1);
 }
 
 /* The typing speed in 3 x 5 digits. `right` is the last column, so that more digits do not move it. */
@@ -3703,6 +3873,59 @@ static void draw_speed(uint8_t fb[KSM_FB_BYTES], int right, int y, unsigned numb
     } while (number);
 }
 
+/* Names in the sky, in letters of 3 x 4 pixels. The places were worked out from the coordinates of the objects and four stars in
+ * the photo. A line leads from the object to its name: `diagonal` pixels at 45 degrees and then `straight` ones up or down. */
+static const struct {
+    char name[12];
+    uint8_t x, y;           /* of the name */
+    uint8_t from_x, from_y; /* where the line starts, next to the object */
+    int8_t right, down;     /* direction */
+    uint8_t diagonal, straight;
+} NAMES[] = {
+    {"NGC 1981", 35, 13, 28, 24, 1, -1, 6, 0},
+    {"RUNNING MAN", 24, 47, 23, 62, 1, -1, 5, 5},
+    {"M43", 2, 98, 14, 112, -1, -1, 7, 2},
+    {"TRAPEZIUM", 27, 95, 27, 124, 1, -1, 3, 21}};
+
+static void draw_small_text(uint8_t fb[KSM_FB_BYTES], int x, int y, const char *text, int letters) {
+    /* A to Z, then 0 to 9, a row of 3 pixels per digit: 4 = left, 2 = middle, 1 = right */
+    static const uint16_t LETTERS[] = {
+        02575, 06676, 07447, 06556, 07647, 07464, 07457, 05755, 07227, 01157, 05665, 04447, 07755, 06555, 07557, 07574, 07571, 06565,
+        03617, 07222, 05557, 05552, 05577, 05225, 05722, 07127, 07557, 02622, 06127, 07317, 05571, 07617, 04777, 07122, 07757, 07771};
+    for (; *text && letters > 0; text++, letters--, x += 4) {
+        if (*text == ' ') continue;
+        const uint32_t rows = LETTERS[*text >= 'A' ? *text - 'A' : 26 + *text - '0'];
+        for (int i = 0; i < 12; i++) {
+            if (rows >> (11 - i) & 1) ksm_px(fb, x + i % 3, y + i / 3, 1);
+        }
+    }
+}
+
+/* One name after the other: first the line grows, then the letters appear. Both have a dark margin of 1 pixel. */
+static void draw_names(uint8_t fb[KSM_FB_BYTES], uint32_t ms) {
+    for (uint32_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]) && ms >= i * EGG_NAME_MS; i++) {
+        const int32_t since = (int32_t)(ms - i * EGG_NAME_MS), whole = NAMES[i].diagonal + NAMES[i].straight;
+        const int step = since / EGG_LINE_MS;
+        const int line = step < whole ? step : whole;
+        for (int on = 0; on < 2; on++) {
+            int x = NAMES[i].from_x, y = NAMES[i].from_y;
+            for (int n = 0; n < line; n++) {
+                if (on) ksm_px(fb, x, y, 1);
+                else ksm_fill_rect(fb, x - 1, y - 1, 3, 3, 0);
+                if (n < NAMES[i].diagonal) x += NAMES[i].right;
+                y += NAMES[i].down;
+            }
+        }
+        int letters = (since - whole * EGG_LINE_MS) / EGG_LETTER_MS;
+        int all = 0;
+        while (NAMES[i].name[all]) all++;
+        if (letters > all) letters = all;
+        if (letters <= 0) continue;
+        ksm_fill_rect(fb, NAMES[i].x - 1, NAMES[i].y - 1, letters * 4 + 1, 6, 0);
+        draw_small_text(fb, NAMES[i].x, NAMES[i].y, NAMES[i].name, letters);
+    }
+}
+
 /* All of the right screen, at the time of `shown`. */
 typedef struct {
     ww_pose_t pose;
@@ -3712,10 +3935,16 @@ typedef struct {
 } shown_t;
 
 static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm_state_t *s) {
-    const int left = (KSM_WIDTH - WW_SIZE) / 2, top = (KSM_HEIGHT - WW_SIZE) / 2 - bob(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
+    const int left = (KSM_WIDTH - WW_SIZE) / 2, top = (KSM_HEIGHT - WW_SIZE) / 2 - bob() - egg_up(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
     draw_nebula(fb, shown->now, margin_top);
     draw_stars(fb, shown->now, shown->still_ms);
-    draw_margin(fb, margin_top);
+    if (sky.away == 1024) {
+        draw_names(fb, shown->now - sky.gone_ms);
+    } else {
+        draw_margin(fb, margin_top);
+        ww_render(&frame, &shown->pose);
+        draw_symbol(fb, left, top);
+    }
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
     ksm_fill_rect(fb, 1, 1, 29, 9, 0);
     ksm_fill_rect(fb, 30, 3, 2, 5, 0);
@@ -3725,15 +3954,12 @@ static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm
     ksm_fill_rect(fb, 45, 1, 22, 9, 0);
     ksm_blit_mask(fb, 59, 2, 7, 7, s->peripheral_connected ? ICON_WIFI_7X7 : ICON_OFF_7X7, 1);
     if (s->peripheral_connected) draw_speed(fb, 56, 3, s->wpm);
-
-    ww_render(&frame, &shown->pose);
-    draw_symbol(fb, left, top);
     if (DARK) invert(fb, 0, KSM_HEIGHT);
 }
 
 /* Everything that the right screen shows at rest, as a number, or 0 while something moves. */
 static uint32_t right_at_rest(const ksm_state_t *s) {
-    if (motion.stage != RESTING || sky.nova || sky.glow > GLOW_SEEN) return 0;
+    if (motion.stage != RESTING || sky.away || sky.nova || sky.glow > GLOW_SEEN) return 0;
     uint32_t sum = mix(1, s->peripheral_battery | (uint32_t)s->peripheral_connected << 8 | (uint32_t)s->wpm << 16);
     return mix(sum, s->peripheral_charging ? 1 + BATTERY_SHIFT(s->now_ms) : 0) | 1;
 }
