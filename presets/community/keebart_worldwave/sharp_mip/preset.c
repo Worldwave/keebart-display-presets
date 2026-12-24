@@ -2492,6 +2492,17 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define FADE_MS 200 /* the extra speed falls to about a third in this time */
 #define SWELL 128   /* added to the height of both waves at BOOST_MAX, 256 = as drawn */
 
+/* When nobody types, the symbol, its floating and the stars slow down and stop. Then the picture stays the same, which costs almost
+ * nothing. The symbol always stops as in the original artwork, reference-48.png: of all rotations this one is the closest. The
+ * Bass and the Supersaw look the same every 45 and 20 degrees, but the Cloud only after a full turn. So it may have to
+ * hurry, and it gets more time the further it has to go. */
+#define REST_AFTER_MS 4000 /* this long after the last key press it starts to slow down */
+#define SETTLE_MS 6000     /* how long that takes, */
+#define SETTLE_TURN_MS 6000 /* and how much longer if the Cloud needs a full turn */
+#define WAKE_MS 400        /* from a stop to full speed */
+#define TWINKLE_MS 512     /* how long a star is dark when it twinkles */
+#define REST_SUPERSAW 2520 /* rotation of the Supersaw at rest, 65536 = one turn. That of the others is 0. */
+
 /* The symbol floats up and down, and the shading of the nebula rises and falls with it. */
 #define BOB_MS 6000  /* one time up and down, as long as a Bass peak takes to cross the front */
 #define BOB_PIXELS 4 /* how far it moves up, and how far down. Key bursts speed it up as much as the rotation. */
@@ -2502,6 +2513,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define GLOW_FULL_WPM 100
 #define GLOW_MS 700       /* the waves follow the typing speed within about this time */
 #define GLOW_TONES 6      /* height of the waves */
+#define GLOW_SEEN 1024    /* below this height, of 65536, they are left out */
 #define TYPING_MS 2500    /* without a key press for this long, the waves die down */
 #define NOVA_WPM 95       /* a nova is possible from this typing speed */
 #define NOVA_CHANCE 85    /* of 256, once per second */
@@ -3249,22 +3261,83 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
 
 /* Right half: the symbol. */
 
+enum { CLOUD, BASS, SUPERSAW, BOB, MOVES };
+enum { MOVING, SETTLING, RESTING };
+
 static struct {
     rhythm_t redraws;
-    uint32_t loop, bob; /* positions in the loop and in the up and down movement, in 1/256 ms */
-    uint32_t boost;     /* extra speed from key presses */
-} motion;
+    uint32_t loop;        /* position in the loop, in 1/256 ms */
+    uint32_t boost, run;  /* extra speed from key presses, and speed without it, 256 = full */
+    uint32_t awake_ms;    /* the last key press, or the start */
+    uint32_t settle_ms, settle_for;
+    uint32_t way[MOVES];  /* how far each goes while it settles, 65536 = one turn or once up and down */
+    uint16_t from[MOVES]; /* where each was at the start of the loop, or when it began to settle */
+    uint16_t at[MOVES];   /* where each is now */
+    uint8_t stage;
+} motion = {.from = {0, 0, REST_SUPERSAW, 0}};
 static ww_frame_t frame;
+
+static const int8_t SPEED[MOVES] = {SPEED_CLOUD, SPEED_BASS, SPEED_SUPERSAW, 360000 / BOB_MS}; /* degrees per second */
 
 static uint16_t angle(int32_t speed) {
     int32_t pose = (int32_t)((motion.loop >> 8) * (LOOP_POSES / 200) / (LOOP_MS / 200));
     return (uint16_t)(pose * speed * 4096 / 675); /* 65536 / (360 degrees * 30 poses per second) */
 }
 
+/* How far it would go at full speed while it settles. */
+static uint32_t full_way(int i) {
+    return (uint32_t)(SPEED[i] < 0 ? -SPEED[i] : SPEED[i]) * motion.settle_for * 2048 / 11250; /* 65536 / 360 degrees / 1000 ms */
+}
+
+/* Plans the way to the pose at rest. Each goes on in its own direction, to the next place that looks right and is far enough to
+ * slow down without a jerk: at least a third of what it would cover at full speed. */
+static void start_to_settle(uint32_t now) {
+    static const uint8_t SAME[MOVES] = {1, WW_CREST_COUNT, WW_TOOTH_COUNT, 2}; /* places per turn that look right */
+    motion.stage = SETTLING;
+    motion.settle_ms = now;
+    for (int i = 0; i < MOVES; i++) {
+        uint16_t gap = (uint16_t)((i == SUPERSAW ? REST_SUPERSAW : 0) - motion.at[i]);
+        uint32_t way = SPEED[i] < 0 ? (uint16_t)-gap : gap, least = i == CLOUD ? 5000 : full_way(i) / 3;
+        while (way < least) way += 65536;
+        way -= (way - least) * SAME[i] / 65536 * 65536 / SAME[i];
+        if (i == CLOUD) motion.settle_for = SETTLE_MS + way * (SETTLE_TURN_MS / 100) / 65536 * 100;
+        motion.way[i] = way;
+        motion.from[i] = motion.at[i];
+    }
+}
+
+/* Moves everything on by dt. */
+static void move(uint32_t now, uint32_t dt) {
+    if (motion.stage == MOVING) {
+        motion.run += dt * 256 / WAKE_MS;
+        if (motion.run > 256) motion.run = 256;
+        motion.loop = (motion.loop + (motion.run + motion.boost) * dt) % (LOOP_MS * 256);
+        for (int i = 0; i < MOVES; i++) motion.at[i] = (uint16_t)(motion.from[i] + angle(SPEED[i]));
+        if (now - motion.awake_ms >= REST_AFTER_MS) start_to_settle(now);
+    } else if (motion.stage == SETTLING) {
+        const uint32_t t = now - motion.settle_ms;
+        if (t >= motion.settle_for) motion.stage = RESTING;
+        /* A cubic curve that starts at full speed and ends still. */
+        const uint32_t u = motion.stage == RESTING ? 1024 : t * 1024 / motion.settle_for;
+        const uint32_t start = u * (1024 - u) * (1024 - u) >> 16, end = u * u * (3 * 1024 - 2 * u) >> 16;
+        for (int i = 0; i < MOVES; i++) {
+            const uint32_t gone = (full_way(i) * start + motion.way[i] * end) >> 14;
+            motion.at[i] = (uint16_t)(SPEED[i] < 0 ? motion.from[i] - gone : motion.from[i] + gone);
+        }
+        if (motion.stage == RESTING) motion.at[SUPERSAW] = REST_SUPERSAW; /* 18 teeth do not divide a turn evenly */
+    }
+}
+
+/* From this time on no star starts to twinkle, so that all of them shine at rest. */
+static uint32_t still_from(uint32_t now) {
+    if (motion.stage == MOVING) return now + 1;
+    return motion.stage == RESTING ? now - TWINKLE_MS : motion.settle_ms + motion.settle_for - TWINKLE_MS;
+}
+
 /* Returns whether this is a frame, and not an extra redraw. */
 static int advance(const ksm_state_t *s, ww_pose_t *pose) {
     uint32_t dt = s->now_ms - motion.redraws.last_ms, last_key = motion.redraws.key_ms;
-    int found = read_redraw(&motion.redraws, s);
+    int found = read_redraw(&motion.redraws, s), wake = dt > 500; /* the firmware pauses when the keyboard is not used */
     /* A new name without an early redraw is a press too: it came just when a frame was due. */
     if ((found & ~EXTRA) == RENAMED && s->last_key[0] && s->now_ms - last_key > KEY_AGAIN_MS) {
         motion.redraws.key_ms = s->now_ms;
@@ -3273,16 +3346,24 @@ static int advance(const ksm_state_t *s, ww_pose_t *pose) {
     if (found & PRESSED) {
         motion.boost += BOOST_PER_KEY;
         if (motion.boost > BOOST_MAX) motion.boost = BOOST_MAX;
+        wake = 1;
     }
     if (dt > 500) dt = FRAME_MS; /* continue where it stopped after a pause */
+    if (wake) {
+        motion.awake_ms = s->now_ms;
+        if (motion.stage != MOVING) { /* go on from here */
+            for (int i = 0; i < MOVES; i++) motion.from[i] = motion.at[i];
+            motion.loop = motion.run = 0;
+            motion.stage = MOVING;
+        }
+    }
 
     /* By the time that has really passed, so late frames and extra ones for key presses do not change the speed. */
-    motion.loop = (motion.loop + (256 + motion.boost) * dt) % (LOOP_MS * 256);
-    motion.bob = (motion.bob + (256 + motion.boost) * dt) % (BOB_MS * 256);
+    move(s->now_ms, dt);
 
     uint16_t height = (uint16_t)(256 + SWELL * motion.boost / BOOST_MAX);
     motion.boost = motion.boost * FADE_MS / (FADE_MS + dt);
-    *pose = (ww_pose_t){angle(SPEED_CLOUD), angle(SPEED_BASS), angle(SPEED_SUPERSAW), height, height};
+    *pose = (ww_pose_t){motion.at[CLOUD], motion.at[BASS], motion.at[SUPERSAW], height, height};
     return !(found & EXTRA);
 }
 
@@ -3370,7 +3451,7 @@ INLINE int32_t wave(uint32_t phase) {
 
 /* Where the symbol is in its movement: 0 = middle, 64 = top, 192 = bottom. */
 static uint32_t bob_phase(void) {
-    return motion.bob / BOB_MS;
+    return motion.at[BOB] >> 8;
 }
 
 /* Height above the middle, in pixels. It eases in and out, so the symbol seems to hang at the top and at the bottom. */
@@ -3507,7 +3588,7 @@ static FAST void draw_nebula(uint8_t fb[KSM_FB_BYTES], uint32_t now, int margin_
     nova_t nova = {0};
     row_t r = {0};
     if (sky.nova) nova = nova_now(now);
-    if (sky.glow > 1024) {
+    if (sky.glow > GLOW_SEEN) {
         for (int32_t w = 0; w <= 160; w++) lift[w] = (uint16_t)(w * GLOW_TONES * (sky.glow >> 8) / 160);
         r.lift = lift;
     }
@@ -3576,11 +3657,12 @@ static void draw_flare(uint8_t fb[KSM_FB_BYTES], int x, int y, uint32_t age) {
     for (int i = 0; i < FLARE_SIZE; i++) put_row(fb, x - 3, y - 3 + i, rows[i], 1);
 }
 
-static void draw_stars(uint8_t fb[KSM_FB_BYTES], uint32_t now_ms) {
+static void draw_stars(uint8_t fb[KSM_FB_BYTES], uint32_t now_ms, uint32_t still_ms) {
     static uint8_t dark[sizeof(STARS) / sizeof(STARS[0])]; /* 1 = dark sky, 2 = not, 0 = not looked up yet */
     for (uint32_t i = 0; i < sizeof(STARS) / sizeof(STARS[0]); i++) {
         int x = STARS[i][0], y = STARS[i][1];
-        uint32_t beat = (now_ms / 128u + i * 23u) % 64u; /* each star twinkles every 8 seconds */
+        uint32_t beat = (now_ms + i * 23u * 128u) % 8192u; /* each star twinkles every 8 seconds */
+        int dim = beat < TWINKLE_MS && (int32_t)(now_ms - beat - still_ms) < 0;
         if (i % 5u == 0) { /* a few larger ones, with a dark margin in the nebula */
             if (sky.nova && sky.star == i && now_ms - sky.nova_ms < FLARE_MS) {
                 draw_flare(fb, x, y, now_ms - sky.nova_ms);
@@ -3588,8 +3670,8 @@ static void draw_stars(uint8_t fb[KSM_FB_BYTES], uint32_t now_ms) {
             }
             for (int dy = -2; dy <= 2; dy++) put_row(fb, x - 2, y + dy, 31, 0);
             for (int dy = -1; dy <= 1; dy++) put_row(fb, x - 1, y + dy, dy == 0 ? 7 : 2, 1);
-            if (beat < 4u) ksm_px(fb, x, y, 0);
-        } else if (beat >= 4u) {
+            if (dim) ksm_px(fb, x, y, 0);
+        } else if (!dim) {
             if (!dark[i]) dark[i] = dark_sky(x, y) ? 1 : 2;
             if (dark[i] == 1) ksm_px(fb, x, y, 1);
         }
@@ -3624,14 +3706,15 @@ static void draw_speed(uint8_t fb[KSM_FB_BYTES], int right, int y, unsigned numb
 /* All of the right screen, at the time of `shown`. */
 typedef struct {
     ww_pose_t pose;
-    uint32_t bob, now;
+    uint32_t now, still_ms;
+    uint16_t bob;
     sky_t sky;
 } shown_t;
 
 static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm_state_t *s) {
     const int left = (KSM_WIDTH - WW_SIZE) / 2, top = (KSM_HEIGHT - WW_SIZE) / 2 - bob(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
     draw_nebula(fb, shown->now, margin_top);
-    draw_stars(fb, shown->now);
+    draw_stars(fb, shown->now, shown->still_ms);
     draw_margin(fb, margin_top);
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
     ksm_fill_rect(fb, 1, 1, 29, 9, 0);
@@ -3648,26 +3731,39 @@ static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm
     if (DARK) invert(fb, 0, KSM_HEIGHT);
 }
 
+/* Everything that the right screen shows at rest, as a number, or 0 while something moves. */
+static uint32_t right_at_rest(const ksm_state_t *s) {
+    if (motion.stage != RESTING || sky.nova || sky.glow > GLOW_SEEN) return 0;
+    uint32_t sum = mix(1, s->peripheral_battery | (uint32_t)s->peripheral_connected << 8 | (uint32_t)s->wpm << 16);
+    return mix(sum, s->peripheral_charging ? 1 + BATTERY_SHIFT(s->now_ms) : 0) | 1;
+}
+
 /* The animation runs at a steady 10 frames per second. A key press speeds it up, which shows as larger steps from the next frame
  * on, but it adds no frame, because each changed picture costs far more to send than to draw. So an extra redraw leaves the
- * picture as it is, news like the typing speed included. If something else is in it, the last frame is drawn once more. */
+ * picture as it is, news like the typing speed included. The same goes for frames at rest. If something else than the last picture
+ * is in it, it is drawn once more. */
 void ksm_preset_render_right(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     static shown_t shown;
-    static uint32_t picture;
+    static uint32_t picture, rest;
     ww_pose_t pose;
     int due = advance(s, &pose);
     advance_sky(s);
     if (due) {
-        shown = (shown_t){pose, motion.bob, s->now_ms, sky};
+        const uint32_t now_rest = right_at_rest(s);
+        if (now_rest && now_rest == rest) due = 0;
+        rest = now_rest;
+    }
+    if (due) {
+        shown = (shown_t){pose, s->now_ms, still_from(s->now_ms), motion.at[BOB], sky};
     } else if (mix_all(1, fb, KSM_FB_BYTES) == picture) {
         return;
     }
-    const uint32_t bob_now = motion.bob;
+    const uint16_t bob_now = motion.at[BOB];
     const sky_t sky_now = sky;
-    motion.bob = shown.bob;
+    motion.at[BOB] = shown.bob;
     sky = shown.sky;
     draw_right(fb, &shown, s);
-    motion.bob = bob_now;
+    motion.at[BOB] = bob_now;
     sky = sky_now;
     picture = mix_all(1, fb, KSM_FB_BYTES);
 }
