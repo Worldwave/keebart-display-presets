@@ -2870,14 +2870,12 @@ static void draw_connection(uint8_t fb[KSM_FB_BYTES], int x, int y, const ksm_st
 }
 
 /* The Bluetooth numbers stand on the layer bar. The one in use is in a tab that grows out of the bar. Free slots stay empty.
- * If the selected device isn't connected, its number blinks, also in a free slot, which waits for a new device. Between the
- * numbers, the line of the bar has teeth as high as its bent ends, so that it closes around each of them. */
+ * If the selected device isn't connected, its number blinks, also in a free slot, which waits for a new device. */
 static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, const ksm_state_t *s) {
     char digit[2] = {(char)('1' + idx), '\0'};
     int connected = s->profiles_connected >> idx & 1, bonded = connected || (s->profiles_bonded >> idx & 1);
     int selected = s->transport == KSM_TRANSPORT_BLE && idx == s->active_profile;
     const int wide = 12, bar = y + 14; /* the line at the top of the bar */
-    if (idx) ksm_hline(fb, x - 2, bar - 2, 2, 1), ksm_hline(fb, x - 3, bar - 1, 4, 1);
     if (selected ? !connected && s->now_ms % 1200 >= 800 : !bonded) return;
     int tab = selected && connected;
     if (tab) ksm_hline(fb, x + 1, y, wide - 2, 1), ksm_fill_rect(fb, x, y + 1, wide, bar + 1 - y, 1);
@@ -2890,18 +2888,34 @@ static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, co
     ww_font7_text(pen_px, &pen, left, y + 2, digit);
 }
 
-/* The bar behind the layer name, as wide as the screen, with crossed corners. */
-static void draw_layer_bar(uint8_t fb[KSM_FB_BYTES], int y) {
-    const int right = (int)KSM_WIDTH - 1;
-    ksm_fill_rect(fb, 0, y + 4, right + 1, 9, 1);
-    for (int i = 0; i < 2; i++) {
-        int edge = i ? y + 16 : y, in = i ? -1 : 1;
-        ksm_px(fb, 0, edge, 1), ksm_px(fb, right, edge, 1);
-        ksm_px(fb, 1, edge + in, 1), ksm_px(fb, right - 1, edge + in, 1);
-        ksm_px(fb, 0, edge + 2 * in, 1), ksm_px(fb, right, edge + 2 * in, 1);
-        ksm_hline(fb, 2, edge + 2 * in, right - 3, 1);
-        ksm_hline(fb, 0, edge + 3 * in, 2, 1), ksm_hline(fb, right - 1, edge + 3 * in, 2, 1);
+/* A supersaw along the line at y: saw teeth run to the right, 2 for each Bluetooth number. A swell runs through them to the left
+ * and makes them 2 to 4 pixels high, like the beating of detuned saws. */
+#define TOOTH 7           /* width */
+#define TOOTH_STEP_MS 200 /* they move 1 pixel in this time */
+#define SWELL_WIDTH (6 * TOOTH)
+#define SWELL_STEP_MS 120
+static void draw_supersaw(uint8_t fb[KSM_FB_BYTES], int y, uint32_t now) {
+    int run = (int)(now / TOOTH_STEP_MS % TOOTH), swell = (int)(now / SWELL_STEP_MS % SWELL_WIDTH);
+    for (int x = 0; x < (int)KSM_WIDTH; x++) {
+        int along = (x + TOOTH - run) % TOOTH;                                  /* 0 at the foot, TOOTH - 1 at the tip */
+        int from_low = (x - along + TOOTH + swell) % SWELL_WIDTH - SWELL_WIDTH / 2; /* the same for the whole tooth */
+        if (from_low < 0) from_low = -from_low;
+        int tall = 2 + from_low * 3 / (SWELL_WIDTH / 2 + 1);
+        ksm_vline(fb, x, y - along * tall / (TOOTH - 1), along * tall / (TOOTH - 1) + 1, 1);
     }
+}
+
+/* The bar behind the layer name, as wide as the screen. Its upper line is a supersaw, the lower one has crossed corners. */
+static void draw_layer_bar(uint8_t fb[KSM_FB_BYTES], int y, uint32_t now) {
+    const int right = (int)KSM_WIDTH - 1, edge = y + 16;
+    draw_supersaw(fb, y + 2, now);
+    ksm_hline(fb, 0, y + 3, 2, 1), ksm_hline(fb, right - 1, y + 3, 2, 1);
+    ksm_fill_rect(fb, 0, y + 4, right + 1, 9, 1);
+    ksm_hline(fb, 0, edge - 3, 2, 1), ksm_hline(fb, right - 1, edge - 3, 2, 1);
+    ksm_px(fb, 0, edge - 2, 1), ksm_px(fb, right, edge - 2, 1);
+    ksm_hline(fb, 2, edge - 2, right - 3, 1);
+    ksm_px(fb, 1, edge - 1, 1), ksm_px(fb, right - 1, edge - 1, 1);
+    ksm_px(fb, 0, edge, 1), ksm_px(fb, right, edge, 1);
 }
 
 /* The line above the last key, with ends that bend up. */
@@ -3081,7 +3095,7 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
 
     /* 2. Bluetooth numbers (y = 12..25) on the bar with the layer name (y = 24..40) */
     static line_t layer_line, key_line;
-    draw_layer_bar(fb, 24);
+    draw_layer_bar(fb, 24, s->now_ms);
     for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 12, i, s);
     const char *lname = s->layer_name[0] ? s->layer_name : "BASE";
     draw_line(fb, 3, 62, 29, &layer_line, lname, s->now_ms, 0);
