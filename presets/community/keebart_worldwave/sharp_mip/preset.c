@@ -2549,7 +2549,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
  * saws, then triangles, and clipped sines at the top, and two texts scroll. Right: the symbol rises out of view, the shading of the
  * nebula stands still, novas go off by themselves, and some objects in the sky get their names. */
 #define EGG_MODS (KSM_MOD_SHIFT | KSM_MOD_CTRL | KSM_MOD_ALT | KSM_MOD_GUI)
-#define EGG_LAYER "DROPS IN THE OCEAN  RIPPLES TRANSFORM THE WATERS  FOR ETERNITY" /* in place of the layer name */
+#define EGG_LAYER "DROPS IN THE OCEAN  RIPPLES TRANSFORM THE WATER  FOR ETERNITY" /* in place of the layer name */
 #define EGG_KEY "WORLDWAVE.MUSIC" /* in place of the last key */
 #define EGG_LAYER_SPEED 30   /* pixels per second */
 #define EGG_KEY_SPEED 20
