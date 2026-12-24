@@ -4,7 +4,7 @@
  *
  * Left:  battery, wireless status, active layer, typing, modifiers, locks and last key. Parts of the
  *        drawing code come from Keebart Horizon.
- * Right: battery, split link and the pixel art Worldwave symbol, in front of the Orion Nebula and stars. It plays a loop
+ * Right: battery, typing speed, split link and the pixel art Worldwave symbol, in front of the Orion Nebula and stars. It plays a loop
  *        at 10 frames per second. Every key press speeds it up for a moment, and quick presses add up.
  *        Fast typing sends waves of light through the nebula, and at about 100 WPM a star can turn into a nova.
  */
@@ -2528,7 +2528,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
  * upper end they also sink, until the line is flat. A line changes its shape only when it moves up by a pixel. */
 #define RIDGE_NARROW_LOW 9   /* pixels above the bottom where the lines have their full width */
 #define RIDGE_INSET_LOW 5    /* how much is missing on each side of the lowest line. More would hide the tops of A and P. */
-#define RIDGE_NARROW_HIGH 18 /* the same at the top, where the last line shrinks to nothing. It leaves room for the numbers. */
+#define RIDGE_NARROW_HIGH 11 /* the same at the top, where the last line shrinks to nothing */
 #define RIDGE_SINK 8         /* pixels below the top where the hills start to sink */
 #define RIDGE_NUDGE 1        /* how far the last tips may reach above the top, wave included. Higher hills sink earlier. */
 
@@ -3131,26 +3131,6 @@ static void advance_typing(const ksm_state_t *s) {
     count(&typing.presses[0][column]);
 }
 
-/* The typing speed in the upper corners of the widget: characters per minute on the left, words per minute on the right. */
-#define SPEED_Y 42
-#define SPEED_WIDE 11 /* three digits of 3 x 6 pixels with gaps of 1 */
-#define SPEED_TALL 6
-
-/* `edge` is the first column of the number, or its last one if it is on the right, so that more digits do not move it. */
-static void draw_speed(uint8_t fb[KSM_FB_BYTES], int edge, int on_right, unsigned number) {
-    static const uint8_t DIGITS[10][SPEED_TALL] = { /* 4 = left, 2 = middle, 1 = right */
-        {7, 5, 5, 5, 5, 7}, {2, 6, 2, 2, 2, 7}, {7, 1, 1, 7, 4, 7}, {7, 1, 3, 1, 1, 7}, {5, 5, 5, 7, 1, 1},
-        {7, 4, 7, 1, 1, 7}, {7, 4, 4, 7, 5, 7}, {7, 1, 1, 2, 2, 2}, {7, 5, 7, 5, 5, 7}, {7, 5, 7, 1, 1, 7}};
-    if (number > 999) number = 999;
-    int count = number > 99 ? 3 : number > 9 ? 2 : 1;
-    int x = on_right ? edge - 2 : edge + 4 * (count - 1);
-    for (; count; count--, x -= 4, number /= 10) {
-        for (int i = 0; i < 3 * SPEED_TALL; i++) {
-            if (DIGITS[number % 10][i / 3] >> (2 - i % 3) & 1) ksm_px(fb, x + i % 3, SPEED_Y + i / 3, 1);
-        }
-    }
-}
-
 /* How many pixels a line loses on each side, `far` pixels from the end where it has lost `inset`. `narrow` pixels from there it
  * has its full width. */
 static int ridge_inset(int far, int narrow, int inset) {
@@ -3217,10 +3197,7 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
             /* Join it to the column before, so that steep slopes have no holes. */
             int from = x > first && before < y ? before + 1 : y, to = x > first && before > y ? before - 1 : y;
             before = y;
-            /* The numbers have a dark margin of 1 pixel. */
-            const int number = x <= SPEED_WIDE || x >= (int)KSM_WIDTH - 1 - SPEED_WIDE;
-            int row = number && from <= SPEED_Y + SPEED_TALL ? SPEED_Y + SPEED_TALL + 1 : from;
-            for (; row <= to && row < highest[x]; row++) ksm_px(fb, x, row, 1);
+            for (int row = from; row <= to && row < highest[x]; row++) ksm_px(fb, x, row, 1);
             if (from <= highest[x]) highest[x] = (uint8_t)(from - 1); /* a dark pixel, so that lines never merge */
         }
     }
@@ -3243,8 +3220,6 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     /* 3. Typing widget (y = 41..114, tips up to 40, between the feet of the layer bar) */
     advance_typing(s);
     draw_ridges(fb, 41, 114, s->now_ms);
-    draw_speed(fb, 0, 0, s->wpm * 5u); /* a word counts as five characters */
-    draw_speed(fb, (int)KSM_WIDTH - 1, 1, s->wpm);
 
     /* 4. Line (y = 115..118) and modifiers (y = 122..130) */
     draw_key_line(fb, 115);
@@ -3314,7 +3289,7 @@ static const uint8_t STARS[][2] = {
     {10, 46}, {53, 49}, {3, 39}, {20, 38}, {62, 118}, {6, 24}, {48, 38}, {2, 91}, {35, 27}, {63, 40}, {4, 143}, {52, 23},
     {64, 87}, {40, 36}, {27, 154}, {45, 140}, {58, 156}, {38, 48}, {29, 24}, {3, 104}, {47, 56}, {65, 129}, {6, 154}, {38, 145},
     {9, 33}, {63, 80}, {3, 59}, {33, 44}, {65, 54}, {58, 36}, {56, 60}, {4, 97}, {65, 98}, {42, 25},
-    {8, 14}, {45, 17}, {30, 10}, {40, 13}, {50, 7}, {60, 15}, {25, 17}, {37, 4}, {54, 12}, {17, 14}, {18, 18}, {33, 19}, {47, 2}};
+    {8, 14}, {45, 17}, {30, 10}, {40, 13}, {38, 6}, {60, 15}, {25, 17}, {33, 19}, {54, 12}, {17, 14}, {18, 18}};
 
 /* The stars that can turn into a nova, as positions in STARS: top left and bottom right. */
 static const uint8_t NOVA_STARS[] = {5, 0};
@@ -3612,18 +3587,37 @@ static void draw_symbol(uint8_t fb[KSM_FB_BYTES], int left, int top) {
     for (int y = 0; y < WW_SIZE; y++) put_row(fb, left, top + y, ww_mono_row(&frame, y), 1);
 }
 
+/* The typing speed in 3 x 5 digits. `right` is the last column, so that more digits do not move it. */
+static void draw_speed(uint8_t fb[KSM_FB_BYTES], int right, int y, unsigned number) {
+    static const uint8_t DIGITS[10][5] = { /* 4 = left, 2 = middle, 1 = right */
+        {7, 5, 5, 5, 7}, {2, 6, 2, 2, 7}, {7, 1, 7, 4, 7}, {7, 1, 3, 1, 7}, {5, 5, 7, 1, 1},
+        {7, 4, 7, 1, 7}, {7, 4, 7, 5, 7}, {7, 1, 2, 2, 2}, {7, 5, 7, 5, 7}, {7, 5, 7, 1, 7}};
+    int x = right - 2;
+    do {
+        for (int i = 0; i < 15; i++) {
+            if (DIGITS[number % 10][i / 3] >> (2 - i % 3) & 1) ksm_px(fb, x + i % 3, y + i / 3, 1);
+        }
+        x -= 4;
+        number /= 10;
+    } while (number);
+}
+
 void ksm_preset_render_right(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ww_pose_t pose = advance(s);
     advance_sky(s);
     const int left = (KSM_WIDTH - WW_SIZE) / 2, top = (KSM_HEIGHT - WW_SIZE) / 2 - bob(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
     draw_nebula(fb, s->now_ms, margin_top);
-    ksm_blit_mask(fb, 59, 2, 7, 7, s->peripheral_connected ? ICON_WIFI_7X7 : ICON_OFF_7X7, 1);
     draw_stars(fb, s->now_ms);
     draw_margin(fb, margin_top);
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
     ksm_fill_rect(fb, 1, 1, 29, 9, 0);
     ksm_fill_rect(fb, 30, 3, 2, 5, 0);
     draw_battery(fb, 2, 2, s->peripheral_battery, s->peripheral_charging, s->now_ms);
+    /* The connection icon, and left of it, level with its middle, the words per minute. The ground stays dark for three
+     * digits, however many there are. The speed comes from the other half, so without a connection there is none. */
+    ksm_fill_rect(fb, 45, 1, 22, 9, 0);
+    ksm_blit_mask(fb, 59, 2, 7, 7, s->peripheral_connected ? ICON_WIFI_7X7 : ICON_OFF_7X7, 1);
+    if (s->peripheral_connected) draw_speed(fb, 56, 3, s->wpm);
 
     ww_render(&frame, &pose);
     draw_symbol(fb, left, top);
