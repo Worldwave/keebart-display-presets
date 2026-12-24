@@ -52,17 +52,42 @@ body {
 }
 
 .logo {
-  width: 40px;
-  height: 40px;
+  width: 35px;
+  height: 35px;
   flex-shrink: 0;
-  display: block;
-  filter: drop-shadow(0 6px 16px rgba(2, 132, 199, 0.28));
+  border-radius: 6px;
 }
 
-.logo svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+a.contest-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 14px;
+  padding: 11px 16px;
+  border: 1px solid #285577;
+  border-radius: var(--radius);
+  background: linear-gradient(110deg, #10243d, #124265, #10243d);
+  text-decoration: none;
+  color: #a4e7ff;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.contest-banner svg { flex: none; align-self: center; }
+.contest-banner strong { color: #fff; font-size: 16px; }
+.contest-banner span span { margin-left: 10px; color: #d3e2f5; }
+.contest-banner b { margin-left: 8px; color: #a4e7ff; font-weight: 600; white-space: nowrap; }
+.contest-banner:hover, .contest-banner:focus-visible { border-color: var(--accent); }
+.contest-banner:hover b { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (max-width: 640px) {
+  a.contest-banner { align-items: center; gap: 9px; padding: 10px 12px; font-size: 13px; }
+  .contest-banner strong { font-size: 14px; }
+  .contest-banner span span { display: block; margin: 0; }
+  .contest-banner b { margin-left: auto; }
+}
+@media (max-width: 370px) {
+  .contest-banner svg { display: none; }
 }
 
 .title-block h1 {
@@ -423,6 +448,14 @@ input[type="range"] {
 .btn:disabled { opacity: .48; cursor: default; }
 a.btn { display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
 a.btn svg { color: var(--accent); }
+a.btn.discord {
+  color: #eef0ff;
+  background: #262e58;
+  border-color: #535fa9;
+  white-space: nowrap;
+}
+a.btn.discord svg { color: #b7beff; }
+a.btn.discord:hover { background: #354184; border-color: #919bff; }
 .btn:focus-visible, .display-switch button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

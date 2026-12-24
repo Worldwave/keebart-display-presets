@@ -1,0 +1,26 @@
+name: Contest registration
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  registration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check public registration for Winter contest entries
+        if: contains(github.event.pull_request.title, 'Winter contest')
+        env:
+          PULL: ${{ github.event.pull_request.number }}
+        run: |
+          status=$(curl --silent --show-error --max-time 20 --retry 2 --output /dev/null \
+            --write-out '%{http_code}' "https://www.keebart.com/api/display-contest/eligibility?pull=$PULL")
+          case "$status" in
+            204) echo "The author joined before opening this contest entry." ;;
+            403) echo "::error::Contest entries require public registration before opening the PR. Join at https://displays.keebart.com/contest.html#boards and open a new PR from that account during submissions." ; exit 1 ;;
+            409) echo "::error::The contest is closed. Remove the contest designation to submit a regular preset." ; exit 1 ;;
+            *) echo "::error::Registration could not be verified (HTTP $status). Retry this check." ; exit 1 ;;
+          esac

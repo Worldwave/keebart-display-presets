@@ -1,0 +1,28 @@
+{
+  "schema": 2,
+  "id": "famyliar",
+  "name": "Famyliar",
+  "tagline": "A black cat lives in your tarot card.",
+  "description": "Each layer deals its own engraved card. The moon waxes with your typing speed behind a watchful black cat. Stop typing and it falls asleep in the crescent.",
+  "displays": {
+    "oled_64x128": {
+      "entry": "oled/preset.c",
+      "boards": [
+        "corne_choc_pro",
+        "sofle_choc_pro"
+      ]
+    },
+    "sharp_mip_68x160": {
+      "entry": "sharp_mip/preset.c",
+      "boards": [
+        "corne_choc_pro_bt",
+        "sofle_choc_pro_bt",
+        "piantor_pro_bt"
+      ]
+    }
+  },
+  "author": {
+    "name": "Kaaybi",
+    "github": "https://github.com/kaybi-gh"
+  }
+}

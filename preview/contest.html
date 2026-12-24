@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Winter Display Contest · Keebart</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="theme.css">
+  <style>
+    :root { --ice: #88e0ff; --oled: #e8f4ff; --amber: #ffce90; --soft: #afc1d9; }
+    body { background: #080f1c; }
+    .shell { max-width: 1152px; padding: 22px 24px 60px; gap: 0; }
+    a { color: var(--ice); text-underline-offset: 4px; }
+    .brand { color: white; font-size: 18px; font-weight: 700; text-decoration: none; gap: 8px; }
+    .brand span { color: var(--soft); font-weight: 400; }
+    nav { display: flex; gap: 12px 26px; align-items: center; flex-wrap: wrap; justify-content: center; }
+    nav a { font-size: 15px; color: #d3e2f5; text-decoration: none; }
+    nav a:hover, .brand:hover { color: var(--ice); }
+    h1, h2, h3, p, ol, figure { margin: 0; }
+    h1, h2, h3 { line-height: 1.05; letter-spacing: -.035em; color: #f3f8ff; }
+    h1 { font-size: clamp(54px, 6.7vw, 82px); line-height: .98; letter-spacing: -.05em; }
+    h1 span { color: var(--ice); }
+    h2 { font-size: clamp(30px, 4vw, 40px); margin-bottom: 12px; }
+    h3 { font-size: 22px; margin-bottom: 8px; }
+    p { line-height: 1.55; color: var(--soft); text-wrap: pretty; }
+    strong { color: #f3f8ff; font-weight: 600; }
+    .hero { position: relative; isolation: isolate; display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; margin: 24px 0 0; padding: 60px 5% 72px; border-radius: 24px; overflow: hidden; background: radial-gradient(ellipse at 75% 100%, #254e77, transparent 57%), linear-gradient(116deg,#102440, #0d1b32 56%, #162b4c); border: 1px solid #253e60; }
+    .land { position: absolute; z-index: -1; width: 100%; bottom: -1px; }
+    .sky { position: absolute; right: 0; width: 60%; inset-block: 0; z-index: -2; mask-image: linear-gradient(90deg, transparent, black 30%); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='193' height='143' fill='%23b3e8ff'%3E%3Cpath d='M10 19h2v2h-2zM141 42h2v2h-2zM80 118h3v3h-3zM124 97h1v1h-1zM48 53h1v1h-1zM175 130h2v2h-2zM152 16h1v1h-1zM41 101h2v2h-2zM98 49h2v8h-2zM95 52h8v2h-8z'/%3E%3C/svg%3E"); opacity: .58; }
+    @media (prefers-reduced-motion: no-preference) {
+      .sky { animation: drift 25s linear infinite; }
+      @keyframes drift { to { background-position: 0 143px; } }
+    }
+    #phase, .label, .resolution, figcaption, .rank, .step { font: 600 12px/1.35 ui-monospace, monospace; letter-spacing: .07em; text-transform: uppercase; }
+    #phase { color: var(--ice); display: flex; align-items: center; gap: 10px; margin-bottom: 21px; }
+    #phase::before { content: ""; width: 8px; height: 8px; background: var(--ice); box-shadow: 0 0 14px #4ccaff; }
+    .intro { font-size: 18px; max-width: 435px; margin: 20px 0 26px; color: #c4d6eb; }
+    .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .btn { display: inline-flex; gap: 8px; align-items: center; justify-content: center; padding: 12px 18px; font-size: 15px; font-weight: 600; background: #11253f; border-color: #375378; }
+    .btn.primary { color: #082039; background: var(--ice); border-color: var(--ice); }
+    .btn.primary:hover { background: #b6edff; }
+    .devices { display: flex; justify-content: center; align-items: center; gap: clamp(16px,3vw,42px); }
+    figure { text-align: center; color: var(--ice); }
+    figure:nth-child(2) { color: var(--oled); }
+    .device { border-radius: 16px; padding: 11px; background: #070e19; border: 2px solid #435877; box-shadow: 0 4px #040b14, 0 16px 26px #050c1b99, inset 0 0 0 2px #17243b; }
+    .device svg { display: block; width: clamp(94px,11vw,136px); height: auto; border-radius: 4px; }
+    figure:nth-child(2) svg { width: clamp(88px,10.35vw,128px); }
+    figcaption { margin-top: 20px; font-size: 13px; }
+    .prizes { display: grid; grid-template-columns: 1.7fr repeat(5,1fr); align-items: center; text-align: center; padding: 25px 0; border-bottom: 1px solid var(--border); }
+    .prizes > * + * { border-left: 1px solid var(--border); }
+    .prizes > div:first-child { text-align: left; }
+    .prizes b { display: block; font-size: 28px; letter-spacing: -.025em; }
+    .prizes span { color: var(--soft); font-size: 14px; }
+    .prizes .rank { font-size: 12px; }
+    .prizes > :nth-child(2) > * { color: var(--amber); }
+    section, #leaderboards { scroll-margin-top: 20px; }
+    #boards, #enter { margin-top: 56px; }
+    #schedule { margin-top: 22px; font-size: 14px; }
+    #schedule dl { display: inline-grid; grid-template-columns: auto 1fr; gap: 5px 16px; text-align: left; margin: 0; }
+    #schedule dt { color: var(--ice); font-weight: 600; }
+    #schedule dd { margin: 0; color: #e8f4ff; font-variant-numeric: tabular-nums; }
+    #schedule p { font-size: 13px; margin-top: 6px; }
+    .board-header { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+    .board-header > div { flex: 1 1 470px; }
+    #account { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+    #account strong { overflow-wrap: anywhere; }
+    #account .btn { min-height: 44px; }
+    #account .btn:not(.primary) { padding: 8px 14px; }
+    #participants { margin-bottom: 42px; background: linear-gradient(110deg, #10243d, #101d30); }
+    #participants h2 { display: flex; align-items: center; gap: 12px; font-size: 28px; }
+    #participant-count { padding: 4px 10px; font-size: 17px; letter-spacing: 0; color: var(--ice); background: #193753; border-radius: 20px; }
+    #participant-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    #participant-list { display: flex; gap: 10px; flex-wrap: wrap; padding: 0; list-style: none; margin: 20px 0 0; max-height: 230px; overflow-y: auto; }
+    #participant-list li { min-width: 0; overflow-wrap: anywhere; }
+    #participant-list a { display: block; padding: 8px 12px; font-weight: 500; border-radius: 8px; background: #0b1628; text-decoration: none; }
+    #participant-list a:hover { text-decoration: underline; }
+    #participant-status:not(:empty) { margin-top: 16px; }
+    #participant-status.error { color: var(--amber); }
+    #boards > .grid + #participants { margin: 32px 0 0; }
+    #login-error { color: var(--amber); margin-top: 12px; }
+    #notice { margin-top: 14px; }
+    #notice { color: var(--amber); }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; margin-top: 24px; }
+    article { --tint: var(--ice); background: #101d30; border: 1px solid #283b56; border-radius: 16px; padding: 24px; }
+    #oled { --tint: var(--oled); }
+    .board-title { display: flex; align-items: center; gap: 14px; }
+    .board-title h3 { margin-bottom: 3px; font-size: 25px; }
+    .board-title svg, .resolution, article a { color: var(--tint); }
+    .pool { margin-left: auto; color: var(--soft); font-size: 14px; }
+    .pool b { color: var(--tint); font-size: 19px; }
+    .empty { margin-top: 22px; border: 1px dashed #354761; padding: 24px 12px; text-align: center; background: #0b1628; border-radius: 10px; }
+    .empty p { margin-bottom: 10px; font-size: 15px; }
+    .empty a { font-weight: 500; }
+    ol { list-style: none; padding: 0; }
+    #preview-toggle { min-height: 42px; padding: 9px 14px; background: transparent; color: #d3e2f5; }
+    #preview-toggle::before { content: ""; width: 4px; height: 12px; border-inline: 3px solid currentColor; box-sizing: content-box; }
+    #preview-toggle.paused::before { width: 0; height: 0; border: 7px solid transparent; border-right: 0; border-left: 11px solid currentColor; }
+    #preview-toggle:hover { background: #162840; color: var(--ice); }
+    .grid > article { min-width: 0; }
+    .entries { margin-top: 20px; }
+    .entries li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 20px 0; border-top: 1px solid #2a405a; }
+    .entries li:last-child { padding-bottom: 0; }
+    .entry-link { display: grid; grid-template-columns: clamp(182px, 44%, 218px) minmax(0, 1fr); align-items: center; gap: clamp(14px, 2vw, 26px); text-decoration: none; border-radius: 12px; }
+    .entry-link:focus-visible { outline: 2px solid var(--ice); outline-offset: 5px; }
+    .pair {
+      display: flex; justify-content: center; align-items: center; gap: 18px; height: 202px; padding: 12px;
+      border: 1px solid #243955; border-radius: 12px;
+      background: radial-gradient(ellipse at 50% 40%, #1d3853, transparent 73%), #091525;
+    }
+    #oled .pair { background: radial-gradient(ellipse at 50% 40%, #273449, transparent 73%), #0a1322; }
+    .pair canvas { display: block; height: auto; image-rendering: pixelated; border-radius: 2px;
+      background: #172539; box-shadow: 0 0 0 4px #060e19, 0 0 0 5px #51627a, 0 6px 12px 3px #010813b3; }
+    .pair.unavailable { color: var(--soft); text-align: center; font-size: 14px; }
+    .entry-info { min-width: 0; overflow-wrap: anywhere; }
+    .entry-name { display: block; font-size: 24px; letter-spacing: -.025em; line-height: 1.15; }
+    .entries small { display: block; margin-top: 5px; color: var(--soft); font-size: 15px; }
+    .open-simulator { display: inline-flex; gap: 6px; margin-top: 22px; color: var(--ice); font-size: 15px; font-weight: 500; }
+    .open-simulator::after { content: "↗"; }
+    .entry-link:hover .pair { border-color: #6094b6; }
+    .entry-link:hover .open-simulator { text-decoration: underline; }
+    .entries .rank { display: inline-block; margin-bottom: 10px; color: var(--amber); font-size: 15px; }
+    .entry-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .entry-actions small { margin: 0; }
+    .entry-actions .award { color: var(--amber); font-weight: 500; }
+    .entries label { display: flex; justify-content: center; align-items: center; gap: 8px; cursor: pointer; min-height: 44px; width: 100%;
+      background: #142740; border: 1px solid #334d6b; border-radius: 9px; font-weight: 500; }
+    .entries label:has(:checked) { background: #193950; border-color: var(--ice); color: var(--ice); }
+    .entries label:has(:disabled) { opacity: .6; cursor: default; }
+    input { accent-color: var(--ice); width: 18px; height: 18px; margin: 0; }
+    .ballot { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 20px; }
+    .ballot p { font-size: 14px; }
+    #enter ol { grid-template-columns: repeat(3,1fr); gap: 36px; }
+    #submit-link, #register-link { margin-top: 14px; }
+    .step { display: block; color: var(--ice); margin-bottom: 14px; }
+    #rules { margin-top: 40px; }
+    details { border-top: 1px solid var(--border); padding: 18px 0; }
+    summary { font-size: 18px; font-weight: 500; cursor: pointer; }
+    details p { margin-top: 12px; max-width: 75ch; }
+    footer { border-top: 1px solid var(--border); padding-top: 24px; margin-top: 20px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    @media (max-width: 840px) {
+      .hero { grid-template-columns: 1fr; text-align: center; padding: 38px 20px 48px; }
+      .intro { margin-inline: auto; }
+      #phase, .actions, .topbar { justify-content: center; }
+      .devices { margin-top: 34px; gap: 32px; }
+      .sky { width: 100%; mask-image: linear-gradient(transparent 35%,black 65%); }
+      .grid, #enter ol { grid-template-columns: 1fr; }
+      #enter ol { gap: 24px; }
+      .step { margin-bottom: 6px; }
+      .prizes { grid-template-columns: repeat(5,1fr); row-gap: 20px; }
+      .prizes > div:first-child { grid-column: 1/-1; text-align: center; }
+      .prizes > div:first-child b { display: inline; font-size: 21px; margin-right: 5px; }
+      .prizes > div:nth-child(2) { border: 0; }
+      .prizes b { font-size: 22px; }
+      #boards, #enter { margin-top: 38px; }
+    }
+    @media (max-width: 540px) {
+      .shell { padding: 16px 14px 36px; }
+      .topbar { flex-direction: column; gap: 18px; }
+      nav { column-gap: 18px; }
+      .hero { margin-top: 18px; padding: 30px 12px 42px; }
+      h1 { font-size: clamp(38px, 11vw, 54px); }
+      .intro { font-size: 16px; margin: 16px auto 20px; }
+      .device { padding: 8px; border-radius: 12px; }
+      figcaption { margin-top: 14px; font-size: 11px; }
+      .btn { font-size: 14px; padding: 11px 12px; }
+      .actions { gap: 8px; }
+      #participant-actions, #participant-actions #account, #participant-actions .primary { width: 100%; }
+      #participant-actions #account { justify-content: space-between; }
+      .prizes b { font-size: 19px; }
+      article { padding: 16px; }
+      .pool { text-align: right; }
+      .pool b { display: block; }
+      .board-title { gap: 10px; }
+      .board-title h3 { font-size: 22px; }
+      .entry-link { grid-template-columns: clamp(172px, 49%, 208px) minmax(0, 1fr); }
+      .entry-name { font-size: 21px; }
+      .open-simulator, .entries small { font-size: 14px; }
+      .pair { padding: 8px; height: 194px; gap: 16px; }
+    }
+    @media (max-width: 365px) {
+      .entry-link { grid-template-columns: 1fr; text-align: center; }
+      .pair { gap: 20px; }
+      .open-simulator { margin-top: 10px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="index.html">
+        <img class="logo" src="apple-touch-icon.png" alt="" width="35" height="35">
+        KEEBART <span>Displays</span>
+      </a>
+      <nav aria-label="Display tools">
+        <a href="index.html">Simulator</a>
+        <a href="designer.html">Designer</a>
+        <a href="guide.html">Creator guide ↗</a>
+        <!--discord-link-->
+      </nav>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="title">
+        <div class="sky" aria-hidden="true"></div>
+        <svg class="land" aria-hidden="true" viewBox="0 0 1104 90" fill="#0a182b">
+          <defs>
+            <path id="pine" d="M0 0h4v8h4v8h4v6H8v4h5v6h4v6h-6v4h5v6h5v6H4v8H0v-8h-17v-6h5v-6h5v-4h-6v-6h4v-6h5v-4h-4v-6h4V8h4z"/>
+            <g id="grove"><use href="#pine" y="12"/><use href="#pine" x="30"/><use href="#pine" x="56" y="20"/></g>
+          </defs>
+          <g opacity=".45">
+            <use href="#grove" x="567" y="31"/><use href="#grove" x="680" y="44"/><use href="#grove" x="880" y="46"/><use href="#grove" x="997" y="32"/><use href="#grove" x="1060" y="4"/>
+          </g>
+          <path d="M0 55h68v6h84v6h112v6h126v-5h100v-5h58v-6h57v6h61v7h62v6h91v6h105v-7h48v-6h32v-8h51v-7h49v40H0z"/>
+          <use href="#grove" x="470" y="40"/><use href="#grove" x="535" y="18"/><use href="#grove" x="1030" y="38"/>
+        </svg>
+        <div>
+          <p id="phase" hidden></p>
+          <h1 id="title"><span>Winter</span><br>Display Contest</h1>
+          <p class="intro">Design an open-source display preset in your browser. No keyboard required. The community decides who wins <strong id="total">€700</strong> in Keebart coupons.</p>
+          <div class="actions">
+            <a class="btn primary" href="designer.html">Start designing ↗</a>
+            <a class="btn" id="board-link" href="#boards">Leaderboards ↓</a>
+          </div>
+          <div id="schedule" hidden>
+            <dl>
+              <dt>Submissions</dt><dd id="submission-dates"></dd>
+              <dt>Voting</dt><dd id="voting-dates"></dd>
+              <dt>Results</dt><dd id="results-date"></dd>
+            </dl>
+            <p>All dates inclusive · Berlin time (CET)</p>
+          </div>
+        </div>
+        <div class="devices" aria-label="Example screen artwork">
+          <figure>
+            <div class="device">
+              <svg role="img" aria-label="Pixel art of snowy peaks and a pine forest" viewBox="0 0 68 160" shape-rendering="crispEdges" fill="#0b1b2b">
+                <defs>
+                  <path id="fir" d="M0 0h1v3h1v2h1v2H2v1h1v2h1v2H2v1h2v2h1v2H3v1h2v2h1v2H1v3H0v-3h-5v-2h1v-2h2v-1h-2v-2h1v-2h2v-1h-2v-2h1V8h1V7h-1V5h1V3h1z"/>
+                  <path id="star" d="M0 0h1v2h2v1H1v2H0V3h-2V2h2z"/>
+                  <path id="flake" d="M0 0h2v4h2V2h2v3H4v2H2v3h3V8h2V6h3v2H8v2h4v2H8v2h2v2H7v-2H5v-2H2v3h2v2h2v3H4v-2H2v4H0v-4h-2v2h-2v-3h2v-2h2v-3h-3v2h-2v2h-3v-2h2v-2h-4v-2h4V8h-2V6h3v2h2v2h3V7h-2V5h-2V2h2v2h2z"/>
+                </defs>
+                <path fill="#d5f3fc" d="M0 0h68v160H0z"/>
+                <path d="M6 6h2v2H6zM10 5h2v3h-2zM14 3h2v5h-2zM50 4h11v1h2v3h-2v1H50zM6 13h56v1H6z"/>
+                <use href="#flake" x="33" y="24"/><use href="#star" x="13" y="41"/><use href="#star" x="51" y="21"/>
+                <path d="M19 24h1v1h-1zM8 31h1v1H8zM27 51h1v1h-1zM46 49h2v2h-2zM57 37h1v1h-1zM59 57h1v1h-1zM9 59h2v2H9z"/>
+                <path d="M0 94 21 65l9 12 13-21 25 33v10L44 65l-2 14-4-6-4 12-4-3-7 12-2-22-9 13-1-3L0 99Z"/>
+                <path d="m0 117 18-30-2 10 5-7 5 7 11-16-2 14 8-10 3-12 22 32v24H0Z"/>
+                <g fill="#d5f3fc"><use href="#fir" x="7" y="98"/><use href="#fir" x="16" y="103"/><use href="#fir" x="41" y="100"/><use href="#fir" x="51" y="93"/><use href="#fir" x="61" y="101"/></g>
+                <path d="M0 121h68v4H0zM0 132h22v2H0zM26 128h22v2H26zM46 135h22v2H46zM28 140h12v2H28zM0 142h11v2h12v2h22v-2h12v-3h11v19H0z"/>
+                <use href="#fir" transform="translate(4 107) scale(2)"/><use href="#fir" x="18" y="122"/><use href="#fir" transform="translate(60 109) scale(2)"/>
+              </svg>
+            </div>
+            <figcaption>Sharp MiP</figcaption>
+          </figure>
+          <figure>
+            <div class="device">
+              <svg role="img" aria-label="Pixel art of a cabin under a crescent moon" viewBox="0 0 64 128" shape-rendering="crispEdges" fill="currentColor">
+                <path fill="#090d14" d="M0 0h64v128H0z"/>
+                <path d="M36 12h7v2h-5v3h-2v7h2v3h3v2h7v-2h3v-3h2v5h-2v3h-3v2h-3v1h-9v-2h-3v-2h-2v-3h-2v-9h2v-3h2v-2h3z"/>
+                <use href="#star" x="12" y="25"/><use href="#star" x="52" y="43"/><use href="#star" x="25" y="45"/>
+                <path d="M18 11h1v1h-1zM6 41h1v1H6zM45 18h1v1h-1zM55 8h1v1h-1zM44 52h1v1h-1zM22 34h1v1h-1zM57 55h1v1h-1zM12 52h1v1h-1zM33 40h1v1h-1z"/>
+                <use href="#fir" transform="translate(4 58) scale(2)"/><use href="#fir" x="15" y="75"/><use href="#fir" transform="translate(59 53) scale(2)"/>
+                <path d="M19 83 32 68l15 15h-4L32 73 22 83zM23 83l9-8 9 8v14H23zM41 73v-7h4v12zM42 61v-4h2v4zM38 52v-4h2v4z"/>
+                <path fill="#090d14" d="M26 85h4v4h-4zM35 85h4v4h-4zM30 92h5v6h-5z"/>
+                <path d="M0 94h10v2h12v1h25v-3h8v-3h9v12H42v-2H29v2H0zM0 106h37v2h6v2h-5v2H24v2h-6v3h-4v3h-4v3H6v5H0zM46 106h18v22H23v-4h-3v-3h4v-3h10v-2h10v-2h6v-5h-4z"/>
+              </svg>
+            </div>
+            <figcaption>OLED</figcaption>
+          </figure>
+        </div>
+      </section>
+      <section class="prizes" id="prizes" aria-label="Coupon values on each leaderboard">
+        <div><b>€350</b><span>per leaderboard</span></div>
+        <div><span class="rank">1st</span><b>€150</b></div>
+        <div><span class="rank">2nd</span><b>€100</b></div>
+        <div><span class="rank">3rd</span><b>€50</b></div>
+        <div><span class="rank">4th</span><b>€30</b></div>
+        <div><span class="rank">5th</span><b>€20</b></div>
+      </section>
+      <p role="status" id="notice" hidden></p>
+      <section id="boards">
+        <article id="participants" aria-labelledby="participants-title" hidden>
+          <div class="board-header">
+            <div>
+              <h2 id="participants-title">Participants <span id="participant-count" hidden></span></h2>
+              <p id="participant-info"><span id="join-info">Sign in and join this public list before opening a contest pull request. Your GitHub username will appear here.</span> <a href="#enter">How to enter</a></p>
+            </div>
+            <section id="participant-actions" aria-label="Contest registration">
+              <button id="membership" type="button" class="btn primary" hidden>Join contest</button>
+            </section>
+          </div>
+          <p role="status" id="participant-status"></p>
+          <ul id="participant-list" aria-label="GitHub participants" hidden></ul>
+        </article>
+        <div class="board-header">
+          <div>
+            <h2 id="leaderboards">Community leaderboards</h2>
+            <p id="voting-info">Choose up to three designs per display type with your GitHub account. Results appear when voting closes.</p>
+          </div>
+          <button type="button" class="btn" id="preview-toggle" hidden>Pause previews</button>
+          <form id="account" method="post" hidden></form>
+        </div>
+        <p id="login-error" role="alert" hidden></p>
+        <div class="grid">
+          <article id="sharp_mip">
+            <div class="board-title">
+              <svg width="26" height="48" viewBox="0 0 26 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="1" width="20" height="46" rx="4"/><rect x="7" y="5" width="12" height="34" fill="currentColor"/><path d="M10 43h6"/>
+              </svg>
+              <div><h3>Sharp MiP</h3><span class="resolution">68 × 160 px</span></div>
+              <span class="pool"><b>€350</b> in coupons</span>
+            </div>
+            <div class="results"></div>
+          </article>
+          <article id="oled">
+            <div class="board-title">
+              <svg width="26" height="48" viewBox="0 0 26 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="2" y="3" width="22" height="42" rx="4"/><rect x="6" y="7" width="14" height="30"/><path d="M10 41h6"/>
+              </svg>
+              <div><h3>OLED</h3><span class="resolution">64 × 128 px</span></div>
+              <span class="pool"><b>€350</b> in coupons</span>
+            </div>
+            <div class="results"></div>
+          </article>
+        </div>
+      </section>
+      <section id="enter">
+        <h2>How to enter</h2>
+        <p>No keyboard, display or purchase required. Join the public participant list before submitting a design. Only voting? Just sign in with GitHub.</p>
+        <ol class="grid">
+          <li>
+            <span class="step">01 / Register</span>
+            <h3>Join the contest</h3>
+            <p id="registration-step">Sign in with GitHub and select <a href="#boards">Join contest</a>. Check that your username appears on the public list. Use this same account for your pull request.</p>
+          </li>
+          <li>
+            <span class="step">02 / Design</span>
+            <h3>Try both halves</h3>
+            <p>Use the <a href="designer.html">visual designer</a> or write your preset in C for OLED or Sharp MiP (the same 68 × 160 canvas as nice!view). Follow the <a href="guide.html">creator guide</a> to simulate typing and export a preview of both halves.</p>
+          </li>
+          <li>
+            <span class="step">03 / Submit</span>
+            <h3>Submit on GitHub</h3>
+            <p id="submission">After joining, open a <a href="guide.html#submit">pull request</a> with “Winter contest” and the display type in the title. Include an open-source license and attach a preview for each display.</p>
+            <a class="btn primary" id="register-link" href="#boards" hidden>Join to submit ↑</a>
+            <a class="btn primary" id="submit-link" href="https://github.com/Keebart/display-presets/compare" target="_blank" rel="noopener" hidden>Open a pull request ↗</a>
+          </li>
+        </ol>
+      </section>
+      <section id="rules" aria-label="Contest rules">
+        <details>
+          <summary>Who needs to join the public list?</summary>
+          <p>Every creator must join before opening a contest pull request and stay on the list through voting. We store your GitHub ID and username and show your username here until voting ends. Voters don’t need to join.</p>
+          <p>If you opened a pull request before joining, join first and open a new one during submissions. Leaving the list withdraws your entries from both leaderboards. It doesn’t delete your GitHub work or change votes you’ve cast.</p>
+        </details>
+        <details>
+          <summary>Can I enter both categories?</summary>
+          <p>Yes. Submit one original preset per category. A preset that supports both screens can compete on both leaderboards. Include an open-source license, credit any borrowed work and make sure you can redistribute it. We check that submissions build and meet the <a href="guide.html">technical requirements</a> before listing them.</p>
+        </details>
+        <details>
+          <summary>How does my entry get on the leaderboard?</summary>
+          <p>After joining, submit your source and open-source license to <a href="https://github.com/Keebart/display-presets">Keebart/display-presets</a>. We check your registration, the build and your pull request. Once it’s merged, we add eligible designs to the matching leaderboard or boards. You can follow the review and send fixes through that same pull request.</p>
+        </details>
+        <details>
+          <summary>How does voting work?</summary>
+          <p>Sign in with GitHub to vote for up to three different presets on each board. Each choice counts equally. You can update or remove votes until voting closes. You can’t vote for your own entries. We shuffle entries and hide totals until the final count.</p>
+          <p>We use your GitHub ID to save your choices and prevent duplicate votes. Your individual votes stay private. Voting doesn’t require a Keebart store account.</p>
+        </details>
+        <details>
+          <summary>How are coupons awarded?</summary>
+          <p>Community votes alone decide the top five on each board. Each winner receives a Keebart store coupon. Tied entries share the combined value of the places they occupy equally, rounded down to the nearest cent. Entries need at least one vote to qualify. We’ll contact winners through their pull requests.</p>
+        </details>
+      </section>
+    </main>
+    <footer><a href="https://github.com/Keebart/display-presets">Display presets on GitHub ↗</a><a href="https://www.keebart.com/">Keebart store ↗</a></footer>
+    <noscript>Enable JavaScript to see the contest status and entries.</noscript>
+  </div>
+  <script src="contest.js"></script>
+</body>
+</html>

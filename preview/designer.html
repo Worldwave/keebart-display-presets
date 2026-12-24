@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Display designer · Keebart</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%2220%2020%20130.41%20130.41%22%3E%3Cg%20transform=%22matrix%280.74617358,0.66575145,0.66575145,-0.74617358,85.204072,85.20384%29%22%3E%3Cpath%20fill=%22%230284c7%22%20fill-rule=%22evenodd%22%20d=%22M%209.6998369,-78.459628%2076.852554,-18.538742%20A%2020,20%200%200%201%2078.4596,9.69984%20L%2018.538742,76.852554%20A%2020,20%200%200%201%20-9.69984,78.4596%20L%20-76.852554,18.538742%20A%2020,20%200%200%201%20-78.4596,-9.69984%20l%2059.920858,-67.152714%20A%2020,20%200%200%201%209.69984,-78.4596%22/%3E%3Cpath%20fill=%22%23f8fafc%22%20fill-rule=%22evenodd%22%20d=%22m%20-29,37.5%20h%2047.291796%20a%209,9%200%201%200%204e-6,-12%20H%20-22%20v%20-9%20h%2056%20v%20-49%20a%205,5%200%200%200%20-5,-5%20h%20-47.291796%20a%209,9%200%201%200%20-4e-6,12%20H%2022%20v%209%20h%20-56%20v%2049%20a%205,5%200%200%200%205,5%22/%3E%3Cpath%20fill=%22%230284c7%22%20fill-rule=%22evenodd%22%20d=%22m%20-22,4.5%20v%20-9%20h%2044%20v%209%20h%20-44%22/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -58,17 +58,10 @@
 </head>
 <body>
   <main class="shell">
+    <!--contest-banner-->
     <header class="topbar">
       <div class="brand">
-        <div class="logo" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 130.41 130.41">
-            <g transform="matrix(0.74617358,0.66575145,0.66575145,-0.74617358,85.204072,85.20384)">
-              <path fill="#0284c7" fill-rule="evenodd" d="M 9.6998369,-78.459628 76.852554,-18.538742 A 20,20 0 0 1 78.4596,9.69984 L 18.538742,76.852554 A 20,20 0 0 1 -9.69984,78.4596 L -76.852554,18.538742 A 20,20 0 0 1 -78.4596,-9.69984 l 59.920858,-67.152714 A 20,20 0 0 1 9.69984,-78.4596"/>
-              <path fill="#f8fafc" fill-rule="evenodd" d="m -29,37.5 h 47.291796 a 9,9 0 1 0 4e-6,-12 H -22 v -9 h 56 v -49 a 5,5 0 0 0 -5,-5 h -47.291796 a 9,9 0 1 0 -4e-6,12 H 22 v 9 h -56 v 49 a 5,5 0 0 0 5,5"/>
-              <path fill="#0284c7" fill-rule="evenodd" d="m -22,4.5 v -9 h 44 v 9 h -44"/>
-            </g>
-          </svg>
-        </div>
+        <img class="logo" src="apple-touch-icon.png" alt="" width="35" height="35">
         <div class="title-block">
           <h1>Display designer</h1>
           <p>Arrange the screens on your keyboard</p>
@@ -79,7 +72,10 @@
           <button data-display="sharp_mip">Sharp MiP 68×160</button>
           <button data-display="oled">OLED 64×128</button>
         </div>
-        <a class="btn" href="index.html">← Simulator</a>
+        <nav class="status-row">
+          <a class="btn" href="index.html">← Simulator</a>
+          <!--discord-link-->
+        </nav>
       </div>
     </header>
     <div class="workspace">
@@ -377,7 +373,8 @@ function generate(){
  return code.join('\n')+'\n'
 }
 $('export').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([generate()],{type:'text/plain'}));a.download='preset.c';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);$('note').textContent='Exported for '+$('folder').textContent+'.'};
-window.onresize=draw;switchDisplay('oled');
+window.onresize=draw;
+switchDisplay(new URLSearchParams(location.search).get('display')==='sharp_mip'?'sharp_mip':'oled');
 </script>
 </body>
 </html>

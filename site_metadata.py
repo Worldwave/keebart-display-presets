@@ -21,6 +21,13 @@ PAGES = {
         "indicators, then export code or share a PNG, WebP or GIF.",
         "Keebart display designer with a selected key label beside a Sharp MiP lighthouse.",
     ),
+    "contest": (
+        "Winter Display Contest · Sharp MiP & OLED | Keebart",
+        "Design an open-source Sharp MiP or OLED preset by 23 January 2027. "
+        "Community votes decide who wins €700 in Keebart coupons, €350 per category.",
+        "Keebart Winter Display Contest. Snowy peaks on Sharp MiP and a moonlit cabin on OLED. "
+        "€700 in Keebart coupons.",
+    ),
     "guide": (
         "How to Create a Keyboard Display Preset | Keebart",
         "Create and submit a display preset for a Keebart Corne, Sofle or Piantor. "
@@ -48,7 +55,9 @@ def with_metadata(html, tool, path, preset=None):
         "image": image,
         "publisher": publisher,
     }
-    if tool == "guide":
+    if tool == "contest":
+        entity["@type"] = "WebPage"
+    elif tool == "guide":
         entity.update({"@type": "TechArticle", "headline": title, "author": publisher})
     else:
         entity.update(
