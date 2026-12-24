@@ -2545,9 +2545,9 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define RIDGE_SINK 8         /* pixels below the top where the hills start to sink */
 #define RIDGE_NUDGE 1        /* how far the last tips may reach above the top. Higher hills sink earlier. */
 
-/* The easter egg, while all four modifiers are held. Left: waves run along all ridges, clipped sines at the bottom that turn into
- * saws toward the top, and two texts scroll. Right: the symbol rises out of view, the shading of the nebula stands still, novas go
- * off by themselves, and some objects in the sky get their names. */
+/* The easter egg, while all four modifiers are held. Left: waves run along all ridges, supersaws at the bottom that turn into
+ * saws, then triangles, and clipped sines at the top, and two texts scroll. Right: the symbol rises out of view, the shading of the
+ * nebula stands still, novas go off by themselves, and some objects in the sky get their names. */
 #define EGG_MODS (KSM_MOD_SHIFT | KSM_MOD_CTRL | KSM_MOD_ALT | KSM_MOD_GUI)
 #define EGG_LAYER "DROPS IN THE OCEAN  RIPPLES TRANSFORM THE WATERS  FOR ETERNITY" /* in place of the layer name */
 #define EGG_KEY "WORLDWAVE"  /* in place of the last key */
@@ -2555,10 +2555,13 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define EGG_KEY_SPEED 20
 #define EGG_GAP 24           /* pixels between the end of a text and its next start */
 #define EGG_SWELL_MS 700     /* the waves rise and fall in this time */
-#define EGG_TALL 12          /* height of the waves in pixels */
-#define EGG_WIDE 22          /* length of a wave in pixels */
+#define EGG_TALL 10          /* height of the waves in pixels */
+#define EGG_WIDE 28          /* length of a wave in pixels */
 #define EGG_SPEED 30         /* pixels per second, to the right */
-#define EGG_SHIFT 11         /* each line is half a wave behind the one below, so that the crests fill its gaps */
+#define EGG_STEP 6           /* pixels from one line to the next. The lines spread out, so that the waves have room. */
+#define EGG_SHIFT 4          /* how far each line is ahead of the one below, in pixels: 51 degrees of a wave */
+#define EGG_DETUNE_MS 4000   /* the saws that make up a supersaw drift apart and together again in this time */
+#define EGG_DETUNE 6         /* how far, in pixels */
 #define EGG_LEAVE_MS 1800    /* the symbol leaves the screen or comes back in this time */
 #define EGG_LEAVE_PIXELS 114 /* how far that is, from the lowest place where it floats, with its dark margin */
 #define EGG_TONES 0          /* the shading of the nebula while it stands still, -BOB_TONES to BOB_TONES */
@@ -3181,12 +3184,39 @@ static int egg_run(void) {
     return (int)(egg.last_ms * EGG_SPEED / 1000 % EGG_WIDE);
 }
 
-/* The wave at `x`, 0..256. `high` is how far up the line is, 0 = a clipped sine .. 256 = a saw, which falls at once. */
-static int32_t egg_wave(int x, int32_t high) {
-    static const uint8_t SINE[EGG_WIDE] = {128, 185, 235, 255, 255, 255, 255, 255, 255, 235, 185,
-                                           128, 71, 21, 0, 0, 0, 0, 0, 0, 21, 71};
-    x %= EGG_WIDE;
-    return (SINE[x] * (256 - high) + x * 256 / (EGG_WIDE - 1) * high) >> 8;
+/* One saw, 0..256: it rises until it is `x` = 0 and falls at once. */
+static int32_t egg_saw(int x) {
+    return (x + 2 * EGG_WIDE - 1) % EGG_WIDE * 256 / (EGG_WIDE - 1);
+}
+
+/* One wave of a line, 0..256, with its crest at 0. `high` is how far up the line is, 0..256. Three steps lead from one shape to the
+ * next: a supersaw becomes a saw while its three saws come together, the saw a triangle while its crest moves to the middle, and
+ * the triangle a clipped sine while it gets round and flat at both ends. */
+static void egg_shape(uint8_t wave[EGG_WIDE], int32_t high) {
+    const int32_t third = 256 / 3;
+    const int32_t super = high < third / 2 ? 256 : high < third ? (third - high) * 512 / third : 0;
+    const int32_t skew = high < third ? 256 : high < 2 * third ? 256 - (high - third) * 256 / third : 0;
+    const int32_t clip = high > 2 * third ? (high - 2 * third) * 256 / (256 - 2 * third) : 0;
+    int32_t drift = (int32_t)(egg.last_ms % EGG_DETUNE_MS) * 512 / EGG_DETUNE_MS; /* 0..256 and back */
+    if (drift > 256) drift = 512 - drift;
+    const int one = 2 + drift * EGG_DETUNE / 256, two = 2 + (256 - drift) * EGG_DETUNE / 256;
+    const int32_t fall = EGG_WIDE * 128 - (EGG_WIDE * 128 - 256) * skew / 256; /* its length, in 1/256 pixels */
+    for (int x = 0; x < EGG_WIDE; x++) {
+        const int32_t at = x * 256;
+        int32_t v = at < fall ? 256 - at * 256 / fall : (at - fall) * 256 / (EGG_WIDE * 256 - fall);
+        if (super) {
+            /* Added up, the saws cancel out a little. Half as much again brings back their full height. */
+            const int32_t sum = 128 + ((egg_saw(x) + egg_saw(x - one) + egg_saw(x + two)) / 3 - 128) * 3 / 2;
+            v += (sum - v) * super / 256;
+        }
+        if (clip) {
+            int32_t bent = v * v / 256 * (768 - 2 * v) / 256; /* a triangle bent into a sine */
+            bent = 128 + (bent - 128) * 3 / 2;
+            bent = bent < 0 ? 0 : bent > 256 ? 256 : bent;
+            v += (bent - v) * clip / 256;
+        }
+        wave[x] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v);
+    }
 }
 
 /* From front to back. `highest` holds the highest pixel so far in each column, and what is below it stays hidden. A line
@@ -3197,9 +3227,10 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
     uint8_t highest[KSM_WIDTH];
     for (int x = 0; x < (int)KSM_WIDTH; x++) highest[x] = (uint8_t)(bottom + 1);
     const int drift = ridge_drift(now);
+    const int spread = 1024 + egg.swell * (EGG_STEP - RIDGE_STEP) / RIDGE_STEP;
     const int32_t step = (RIDGE_SAMPLES - 1) * 65536 / ((int)KSM_WIDTH - 1);
     for (int line = 0; line < SPANS; line++) {
-        const int up = line * RIDGE_STEP + drift, left = bottom - top - up;
+        const int up = (line * RIDGE_STEP + drift) * spread >> 10, left = bottom - top - up;
         if (left <= 0) break;
         int32_t height[RIDGE_SAMPLES + 1] = {0}; /* 1/4096 pixels */
         for (int c = 0; c < COLUMNS; c++) {
@@ -3217,9 +3248,9 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
         /* The waves of the easter egg stay below the top as well, and leave less room for the hills. */
         int32_t tall = EGG_TALL * egg.swell * 4; /* 1/4096 pixels */
         if (tall > left * 4096) tall = left * 4096;
-        int32_t high = (up * 2 - (bottom - top) / 2) * 256 / (bottom - top); /* clipped sines in the lowest quarter, saws in the highest */
-        high = high < 0 ? 0 : high > 256 ? 256 : high;
-        const int behind = EGG_WIDE - egg_run() + line * EGG_SHIFT;
+        uint8_t wave[EGG_WIDE];
+        if (tall) egg_shape(wave, up * 256 / (bottom - top));
+        const int behind = EGG_WIDE - egg_run() + line * (EGG_WIDE - EGG_SHIFT) % EGG_WIDE;
         /* Shrink the hills as a whole, and never cut them off. */
         int32_t sink = left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256;
         if (tallest) {
@@ -3242,7 +3273,7 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
         for (int x = first; x <= last; x++) {
             const int32_t at = x * step, part = at >> 8 & 255;
             int32_t h = (height[at >> 16] * (256 - part) + height[(at >> 16) + 1] * part) >> 8;
-            if (tall) h += egg_wave(x + behind, high) * (tall >> 8);
+            if (tall) h += wave[(x + behind) % EGG_WIDE] * (tall >> 8);
             int y = base - ((h + 2048) >> 12);
             /* Join it to the column before, so that steep slopes have no holes. */
             int from = x > first && before < y ? before + 1 : y, to = x > first && before > y ? before - 1 : y;
