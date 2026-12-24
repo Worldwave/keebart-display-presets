@@ -2,9 +2,9 @@
 /* Generated from github.com/Worldwave/worldwave-graphics, misc/keebart. Edit it there. */
 /* Keebart Worldwave, Sharp MiP 68x160.
  *
- * Left:  batteries of both halves, wireless status, active layer, typing, modifiers, locks and last key. Parts of the
+ * Left:  battery, wireless status, active layer, typing, modifiers, locks and last key. Parts of the
  *        drawing code come from Keebart Horizon.
- * Right: split link and the pixel art Worldwave symbol, in front of the Orion Nebula and stars. It plays a loop
+ * Right: battery, split link and the pixel art Worldwave symbol, in front of the Orion Nebula and stars. It plays a loop
  *        at 10 frames per second. Every key press speeds it up for a moment, and quick presses add up.
  *        Fast typing sends waves of light through the nebula, and at about 100 WPM a star can turn into a nova.
  */
@@ -2645,10 +2645,6 @@ static const uint8_t ICON_OPEN_7X7[7] = {
     0x28, /* ..#.#.. */
 };
 
-/* 3x5 letters of the two batteries */
-static const uint8_t LETTER_L_3X5[5] = {0x80, 0x80, 0x80, 0x80, 0xe0};
-static const uint8_t LETTER_R_3X5[5] = {0xc0, 0xa0, 0xc0, 0xa0, 0xa0};
-
 static void ksm_blit_mask(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int h,
                           const uint8_t *mask, uint8_t on) {
     int stride = (w + 7) / 8;
@@ -2866,15 +2862,11 @@ static label_t key_label(const char *key, int box_w) {
     return label;
 }
 
-/* A battery with a tiny letter in front, 33 x 7 pixels. While it charges, slanted gaps move along the filling, 10 pixels per
- * second. */
-static void draw_half_battery(uint8_t fb[KSM_FB_BYTES], int x, int y, const uint8_t *letter, uint8_t level, uint8_t charging,
-                              uint32_t now) {
+/* A battery, 29 x 7 pixels. While it charges, slanted gaps move along the filling, 10 pixels per second. */
+static void draw_battery(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t level, uint8_t charging, uint32_t now) {
     const int body = 27, inside = body - 4;
     int width = level <= 100u ? (level * inside + 50) / 100 : 0;
     int shift = (int)(now / FRAME_MS % 14);
-    ksm_blit_mask(fb, x, y + 1, 3, 5, letter, 1);
-    x += 4;
     ksm_round_rect(fb, x, y, body, 7, 1);
     ksm_fill_rect(fb, x + body, y + 2, 2, 3, 1);
     if (level > 100u) ksm_hline(fb, x + body / 2 - 2, y + 3, 5, 1); /* not known, or the half is not connected */
@@ -2903,12 +2895,12 @@ static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, co
     int selected = s->transport == KSM_TRANSPORT_BLE && idx == s->active_profile;
     if (selected && !connected && s->now_ms % 1200 >= 800) return;
     int boxed = selected && connected, hollow = paired && !boxed;
-    if (boxed) ksm_fill_rrect(fb, x, y, 10, 11, 1, 1);
+    if (boxed) ksm_fill_rrect(fb, x, y, 12, 11, 1, 1);
     /* Center what is lit of the figure: the 1 has empty columns on its left. */
     const ww_font7_glyph_t *glyph = ww_font7_glyph(digit[0]);
     int first = 0;
     while (first < glyph->width && !glyph->cols[first]) first++;
-    int left = x + (10 + first - glyph->width) / 2 - first;
+    int left = x + (12 + first - glyph->width) / 2 - first;
     pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, 1};
     for (int i = 0; hollow && i < 9; i++) { /* the outline is the figure, shifted by 1 pixel in all directions */
         ww_font7_text(pen_px, &pen, left + i % 3 - 1, y + 2 + i / 3 - 1, digit);
@@ -3102,12 +3094,10 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int ceiling, int bottom, 
 void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_clear(fb);
 
-    /* 1. Batteries of both halves (y = 2..8), Bluetooth numbers and connection (y = 11..21) */
-    draw_half_battery(fb, 0, 2, LETTER_L_3X5, s->central_battery, s->central_charging, s->now_ms);
-    /* The firmware tells this half the level of the other one, but not whether that is charging. */
-    draw_half_battery(fb, 35, 2, LETTER_R_3X5, s->peripheral_battery, s->peripheral_charging, s->now_ms);
-    for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 12 * i, 11, i, s);
-    draw_connection(fb, 61, 13, s);
+    /* 1. Battery and connection (y = 2..8), Bluetooth numbers (y = 11..21) */
+    draw_battery(fb, 0, 2, s->central_battery, s->central_charging, s->now_ms);
+    draw_connection(fb, 61, 2, s);
+    for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 11, i, s);
 
     /* 2. Layer name (y = 24..40) */
     static line_t layer_line, key_line;
@@ -3186,7 +3176,7 @@ static const uint8_t STARS[][2] = {
     {10, 46}, {53, 49}, {3, 39}, {20, 38}, {62, 118}, {6, 24}, {48, 38}, {2, 91}, {35, 27}, {63, 40}, {4, 143}, {52, 23},
     {64, 87}, {40, 36}, {27, 154}, {45, 140}, {58, 156}, {38, 48}, {29, 24}, {3, 104}, {47, 56}, {65, 129}, {6, 154}, {38, 145},
     {9, 33}, {63, 80}, {3, 59}, {33, 44}, {65, 54}, {58, 36}, {56, 60}, {4, 97}, {65, 98}, {42, 25},
-    {8, 14}, {21, 6}, {45, 17}, {30, 10}, {50, 7}, {40, 13}, {3, 5}, {60, 15}, {25, 17}, {12, 9}, {37, 4}, {54, 12}, {18, 18}, {33, 19}, {14, 3}, {47, 2}};
+    {8, 14}, {45, 17}, {30, 10}, {40, 13}, {50, 7}, {60, 15}, {25, 17}, {37, 4}, {54, 12}, {17, 14}, {18, 18}, {33, 19}, {47, 2}};
 
 /* The stars that can turn into a nova, as positions in STARS: top left and bottom right. */
 static const uint8_t NOVA_STARS[] = {5, 0};
@@ -3492,6 +3482,10 @@ void ksm_preset_render_right(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_blit_mask(fb, 59, 2, 7, 7, s->peripheral_connected ? ICON_WIFI_7X7 : ICON_OFF_7X7, 1);
     draw_stars(fb, s->now_ms);
     draw_margin(fb, margin_top);
+    /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
+    ksm_fill_rect(fb, 1, 1, 29, 9, 0);
+    ksm_fill_rect(fb, 30, 3, 2, 5, 0);
+    draw_battery(fb, 2, 2, s->peripheral_battery, s->peripheral_charging, s->now_ms);
 
     ww_render(&frame, &pose);
     draw_symbol(fb, left, top);
