@@ -2895,28 +2895,24 @@ static void draw_connection(uint8_t fb[KSM_FB_BYTES], int x, int y, const ksm_st
     ksm_blit_mask(fb, x, y, 7, 7, icon, 1);
 }
 
-/* The Bluetooth numbers stand on the layer bar. The one in use is in a tab that grows out of the bar, hollow = paired,
- * plain = free. If the selected device isn't connected, its number blinks. Between the numbers, the line of the bar has teeth as
- * high as its bent ends, so that it closes around each of them. */
+/* The Bluetooth numbers stand on the layer bar. The one in use is in a tab that grows out of the bar. Free slots stay empty.
+ * If the selected device isn't connected, its number blinks, also in a free slot, which waits for a new device. Between the
+ * numbers, the line of the bar has teeth as high as its bent ends, so that it closes around each of them. */
 static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, const ksm_state_t *s) {
     char digit[2] = {(char)('1' + idx), '\0'};
-    int connected = s->profiles_connected >> idx & 1, paired = connected || (s->profiles_bonded >> idx & 1);
+    int connected = s->profiles_connected >> idx & 1, bonded = connected || (s->profiles_bonded >> idx & 1);
     int selected = s->transport == KSM_TRANSPORT_BLE && idx == s->active_profile;
     const int wide = 12, bar = y + 14; /* the line at the top of the bar */
     if (idx) ksm_hline(fb, x - 2, bar - 2, 2, 1), ksm_hline(fb, x - 3, bar - 1, 4, 1);
-    if (selected && !connected && s->now_ms % 1200 >= 800) return;
-    int boxed = selected && connected, hollow = paired && !boxed;
-    if (boxed) ksm_hline(fb, x + 1, y, wide - 2, 1), ksm_fill_rect(fb, x, y + 1, wide, bar + 1 - y, 1);
+    if (selected ? !connected && s->now_ms % 1200 >= 800 : !bonded) return;
+    int tab = selected && connected;
+    if (tab) ksm_hline(fb, x + 1, y, wide - 2, 1), ksm_fill_rect(fb, x, y + 1, wide, bar + 1 - y, 1);
     /* Center what is lit of the figure: the 1 has empty columns on its left. */
     const ww_font7_glyph_t *glyph = ww_font7_glyph(digit[0]);
     int first = 0;
     while (first < glyph->width && !glyph->cols[first]) first++;
     int left = x + (wide + first - glyph->width) / 2 - first;
-    pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, 1};
-    for (int i = 0; hollow && i < 9; i++) { /* the outline is the figure, shifted by 1 pixel in all directions */
-        ww_font7_text(pen_px, &pen, left + i % 3 - 1, y + 2 + i / 3 - 1, digit);
-    }
-    pen.on = !boxed && !hollow;
+    pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, !tab};
     ww_font7_text(pen_px, &pen, left, y + 2, digit);
 }
 
