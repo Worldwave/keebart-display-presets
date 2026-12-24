@@ -2528,7 +2528,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
  * upper end they also sink, until the line is flat. A line changes its shape only when it moves up by a pixel. */
 #define RIDGE_NARROW_LOW 9   /* pixels above the bottom where the lines have their full width */
 #define RIDGE_INSET_LOW 5    /* how much is missing on each side of the lowest line. More would hide the tops of A and P. */
-#define RIDGE_NARROW_HIGH 11 /* the same at the top, where the last line shrinks to nothing */
+#define RIDGE_NARROW_HIGH 18 /* the same at the top, where the last line shrinks to nothing. It leaves room for the numbers. */
 #define RIDGE_SINK 8         /* pixels below the top where the hills start to sink */
 #define RIDGE_NUDGE 1        /* how far the last tips may reach above the top, wave included. Higher hills sink earlier. */
 
@@ -3131,6 +3131,26 @@ static void advance_typing(const ksm_state_t *s) {
     count(&typing.presses[0][column]);
 }
 
+/* The typing speed in the upper corners of the widget: characters per minute on the left, words per minute on the right. */
+#define SPEED_Y 42
+#define SPEED_WIDE 11 /* three digits of 3 x 6 pixels with gaps of 1 */
+#define SPEED_TALL 6
+
+/* `edge` is the first column of the number, or its last one if it is on the right, so that more digits do not move it. */
+static void draw_speed(uint8_t fb[KSM_FB_BYTES], int edge, int on_right, unsigned number) {
+    static const uint8_t DIGITS[10][SPEED_TALL] = { /* 4 = left, 2 = middle, 1 = right */
+        {7, 5, 5, 5, 5, 7}, {2, 6, 2, 2, 2, 7}, {7, 1, 1, 7, 4, 7}, {7, 1, 3, 1, 1, 7}, {5, 5, 5, 7, 1, 1},
+        {7, 4, 7, 1, 1, 7}, {7, 4, 4, 7, 5, 7}, {7, 1, 1, 2, 2, 2}, {7, 5, 7, 5, 5, 7}, {7, 5, 7, 1, 1, 7}};
+    if (number > 999) number = 999;
+    int count = number > 99 ? 3 : number > 9 ? 2 : 1;
+    int x = on_right ? edge - 2 : edge + 4 * (count - 1);
+    for (; count; count--, x -= 4, number /= 10) {
+        for (int i = 0; i < 3 * SPEED_TALL; i++) {
+            if (DIGITS[number % 10][i / 3] >> (2 - i % 3) & 1) ksm_px(fb, x + i % 3, SPEED_Y + i / 3, 1);
+        }
+    }
+}
+
 /* How many pixels a line loses on each side, `far` pixels from the end where it has lost `inset`. `narrow` pixels from there it
  * has its full width. */
 static int ridge_inset(int far, int narrow, int inset) {
@@ -3197,7 +3217,10 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
             /* Join it to the column before, so that steep slopes have no holes. */
             int from = x > first && before < y ? before + 1 : y, to = x > first && before > y ? before - 1 : y;
             before = y;
-            for (int row = from; row <= to && row < highest[x]; row++) ksm_px(fb, x, row, 1);
+            /* The numbers have a dark margin of 1 pixel. */
+            const int number = x <= SPEED_WIDE || x >= (int)KSM_WIDTH - 1 - SPEED_WIDE;
+            int row = number && from <= SPEED_Y + SPEED_TALL ? SPEED_Y + SPEED_TALL + 1 : from;
+            for (; row <= to && row < highest[x]; row++) ksm_px(fb, x, row, 1);
             if (from <= highest[x]) highest[x] = (uint8_t)(from - 1); /* a dark pixel, so that lines never merge */
         }
     }
@@ -3220,6 +3243,8 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     /* 3. Typing widget (y = 41..114, tips up to 40, between the feet of the layer bar) */
     advance_typing(s);
     draw_ridges(fb, 41, 114, s->now_ms);
+    draw_speed(fb, 0, 0, s->wpm * 5u); /* a word counts as five characters */
+    draw_speed(fb, (int)KSM_WIDTH - 1, 1, s->wpm);
 
     /* 4. Line (y = 115..118) and modifiers (y = 122..130) */
     draw_key_line(fb, 115);
