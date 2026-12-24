@@ -3137,14 +3137,20 @@ static int ridge_drift(uint32_t now) {
     return (int)(old * RIDGE_STEP / SPAN_MS);
 }
 
-/* The easter egg on the left screen */
+/* The easter egg on the left screen. Its clock only moves on with the regular frames, 10 per second. A redraw between two frames,
+ * for a key press, must not move anything, or the screen would change more often than that. */
 static struct {
-    uint32_t last_ms, since_ms; /* last redraw, start of the scrolling texts */
+    uint32_t last_ms, since_ms; /* last regular frame, start of the scrolling texts */
     uint16_t swell;             /* height of the waves, 0..1024 */
     uint8_t held;
 } egg;
 
+static int between_frames(const ksm_state_t *s) {
+    return typing.redraws.timed_ms != s->now_ms;
+}
+
 static void advance_egg(const ksm_state_t *s) {
+    if (between_frames(s)) return;
     uint32_t dt = s->now_ms - egg.last_ms;
     egg.last_ms = s->now_ms;
     if (dt > 500) dt = FRAME_MS;
@@ -3165,8 +3171,8 @@ static void draw_egg_text(uint8_t fb[KSM_FB_BYTES], int y, const char *text, int
     for (int x = 3 - egg_scroll(speed, loop); x <= 64; x += loop) ww_font7_text(pen_px, &pen, x, y, text);
 }
 
-static int egg_run(uint32_t now) {
-    return (int)(now * EGG_SPEED / 1000 % EGG_WIDE);
+static int egg_run(void) {
+    return (int)(egg.last_ms * EGG_SPEED / 1000 % EGG_WIDE);
 }
 
 /* The wave at `x`, 0..256. `high` is how far up the line is, 0 = a clipped sine .. 256 = a saw, which falls at once. */
@@ -3207,7 +3213,7 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
         if (tall > left * 4096) tall = left * 4096;
         int32_t high = (up * 2 - (bottom - top) / 2) * 256 / (bottom - top); /* clipped sines in the lowest quarter, saws in the highest */
         high = high < 0 ? 0 : high > 256 ? 256 : high;
-        const int behind = EGG_WIDE - egg_run(now) + line * EGG_SHIFT;
+        const int behind = EGG_WIDE - egg_run() + line * EGG_SHIFT;
         /* Shrink the hills as a whole, and never cut them off. */
         int32_t sink = left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256;
         if (tallest) {
@@ -3313,7 +3319,7 @@ static uint32_t status_now(const ksm_state_t *s) {
     sum = mix(sum, active | (uint32_t)s->profiles_bonded << 8 | (uint32_t)s->profiles_connected << 16);
     sum = mix(sum, s->central_charging ? 1 + BATTERY_SHIFT(now) : 0);
     sum = mix(sum, waiting && BLINK(now));
-    sum = mix(sum, egg.held ? 1 + now - egg.since_ms : 0);
+    sum = mix(sum, egg.held ? 1 + egg.last_ms - egg.since_ms : 0);
     sum = mix_text(mix_text(sum, layer_name(s)), s->last_key);
     sum = mix(sum, layer_line.over ? (uint32_t)slide(now - layer_line.since_ms, layer_line.over) : 0);
     return mix(sum, key_line.over ? (uint32_t)slide(now - key_line.since_ms, key_line.over) : 0);
@@ -3322,7 +3328,7 @@ static uint32_t status_now(const ksm_state_t *s) {
 /* The same for draw_widget(). */
 static uint32_t widget_now(uint32_t now) {
     uint32_t sum = mix_all(1, typing.presses, sizeof(typing.presses));
-    if (egg.swell) sum = mix(mix(sum, egg.swell), (uint32_t)egg_run(now));
+    if (egg.swell) sum = mix(mix(sum, egg.swell), (uint32_t)egg_run());
     return mix(sum, (uint32_t)ridge_drift(now));
 }
 
@@ -3334,6 +3340,7 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     advance_egg(s);
     uint32_t new_status = status_now(s), new_widget = widget_now(s->now_ms);
     int same = mix_all(1, fb, KSM_FB_BYTES) == picture;
+    if (same && egg.swell && between_frames(s)) return; /* a key press waits for the next frame */
     if (same && new_status == status && new_widget == widget) return;
     if (!same || new_status != status) {
         draw_status(fb, s);
