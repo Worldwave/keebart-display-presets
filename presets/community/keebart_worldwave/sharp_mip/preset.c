@@ -2658,24 +2658,6 @@ static void ksm_blit_mask(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int h,
     }
 }
 
-static void ksm_fill_rrect(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int h, int r,
-                           uint8_t on) {
-    for (int row = 0; row < h; row++) {
-        int inset = 0;
-        if (r >= 4) {
-            if (row == 0 || row == h - 1) inset = 3;
-            else if (row == 1 || row == h - 2) inset = 2;
-            else if (row == 2 || row == h - 3) inset = 1;
-        } else if (r == 3) {
-            if (row == 0 || row == h - 1) inset = 2;
-            else if (row == 1 || row == h - 2) inset = 1;
-        } else if (r >= 1) {
-            if (row == 0 || row == h - 1) inset = 1;
-        }
-        ksm_hline(fb, x + inset, y + row, w - 2 * inset, on);
-    }
-}
-
 /* Text in Worldwave Pixel 2027, at most 10 pixels per letter. */
 typedef struct {
     uint8_t *fb;
@@ -2887,20 +2869,23 @@ static void draw_connection(uint8_t fb[KSM_FB_BYTES], int x, int y, const ksm_st
     ksm_blit_mask(fb, x, y, 7, 7, icon, 1);
 }
 
-/* The Bluetooth numbers in one line. In a box = in use, hollow = paired, plain = free. If the selected device isn't
- * connected, its number blinks. */
+/* The Bluetooth numbers stand on the layer bar. The one in use is in a tab that grows out of the bar, hollow = paired,
+ * plain = free. If the selected device isn't connected, its number blinks. Between the numbers, the line of the bar has teeth as
+ * high as its bent ends, so that it closes around each of them. */
 static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, const ksm_state_t *s) {
     char digit[2] = {(char)('1' + idx), '\0'};
     int connected = s->profiles_connected >> idx & 1, paired = connected || (s->profiles_bonded >> idx & 1);
     int selected = s->transport == KSM_TRANSPORT_BLE && idx == s->active_profile;
+    const int wide = 12, bar = y + 14; /* the line at the top of the bar */
+    if (idx) ksm_hline(fb, x - 2, bar - 2, 2, 1), ksm_hline(fb, x - 3, bar - 1, 4, 1);
     if (selected && !connected && s->now_ms % 1200 >= 800) return;
     int boxed = selected && connected, hollow = paired && !boxed;
-    if (boxed) ksm_fill_rrect(fb, x, y, 12, 11, 1, 1);
+    if (boxed) ksm_hline(fb, x + 1, y, wide - 2, 1), ksm_fill_rect(fb, x, y + 1, wide, bar + 1 - y, 1);
     /* Center what is lit of the figure: the 1 has empty columns on its left. */
     const ww_font7_glyph_t *glyph = ww_font7_glyph(digit[0]);
     int first = 0;
     while (first < glyph->width && !glyph->cols[first]) first++;
-    int left = x + (12 + first - glyph->width) / 2 - first;
+    int left = x + (wide + first - glyph->width) / 2 - first;
     pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, 1};
     for (int i = 0; hollow && i < 9; i++) { /* the outline is the figure, shifted by 1 pixel in all directions */
         ww_font7_text(pen_px, &pen, left + i % 3 - 1, y + 2 + i / 3 - 1, digit);
@@ -3094,14 +3079,14 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int ceiling, int bottom, 
 void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_clear(fb);
 
-    /* 1. Battery and connection (y = 2..8), Bluetooth numbers (y = 11..21) */
+    /* 1. Battery and connection (y = 2..8) */
     draw_battery(fb, 0, 2, s->central_battery, s->central_charging, s->now_ms);
     draw_connection(fb, 61, 2, s);
-    for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 11, i, s);
 
-    /* 2. Layer name (y = 24..40) */
+    /* 2. Bluetooth numbers (y = 12..25) on the bar with the layer name (y = 24..40) */
     static line_t layer_line, key_line;
     draw_layer_bar(fb, 24);
+    for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 12, i, s);
     const char *lname = s->layer_name[0] ? s->layer_name : "BASE";
     draw_line(fb, 3, 62, 29, &layer_line, lname, s->now_ms, 0);
 
