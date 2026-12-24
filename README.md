@@ -58,6 +58,36 @@ Choose **Export preset.c** and replace the matching file in your community folde
 
 Export each screen type separately. If your design supports just one type, remove the other entry from `displays` in `preset.json` and delete its folder. Return to the simulator to check the exact pixels.
 
+### Test on your keyboard
+
+You can try a design on your own keyboard before submitting it. This installs firmware and stays on the keyboard until you replace it. Each design change needs another build and installation. For instant feedback while editing, use the simulator.
+
+Start with a working keyboard running the firmware for your installed version of Keebart Studio (0.15.4 or newer). Back up your settings in Studio. Only build code you trust, because it runs as keyboard firmware. A public fork is visible to everyone. For unpublished source, use the local build below.
+
+1. Push your design folder to a branch in your fork. If you forked earlier, sync the default branch first so it includes the new workflow.
+2. In **your fork**, open **Actions** and enable workflows if prompted. Choose **Test on my keyboard → Run workflow** and select the branch containing your design.
+3. Enter the folder ID, for example `my_design`. Select the exact keyboard model, including the BT suffix where applicable. Choose **standard** for six columns or **compact** for five. Sofle uses standard.
+4. Choose the physically installed screens, even if you have swapped the left and right artwork. Choose **direct** for wired keyboards and normal BT use. Choose **dongle** only for a BT keyboard already set up with a Keebart receiver. Enter the matching Studio version without the leading `v`.
+5. Run the workflow. Open the completed run and download the ZIP under **Artifacts**. Extract it and check **READ-ME.txt** against your hardware. Stop if anything differs. Use only the files from this run.
+
+Close Studio and other keyboard tools. Install both halves, including a half without a screen. Wait for each drive to disappear and the half to restart before unplugging USB.
+
+- **Wired OLED** — Unplug USB before separating or joining the halves. Connect one half at a time by USB. Hold BOOT, tap RESET and release BOOT. Copy the same `both-halves` file to each half’s `RPI-RP2` drive.
+- **Bluetooth Sharp MiP** — Turn off both halves and unplug any receiver. Connect one half by USB and press RESET twice quickly. Copy only its matching `left` or `right` file to the keyboard drive. Repeat for the other half. In dongle mode, `left-dongle` goes on the left keyboard half. Leave the receiver firmware alone. Restart both halves together.
+
+Reconnect and try your design. To return to the official design, choose **Displays → Keebart Horizon → Install design** in Studio. **On Studio 0.15.4, return to Horizon before updating Studio** so the updater can find a matching design. Keep your source if you want to rebuild for a later version.
+
+#### Local keyboard test
+
+With the [firmware build tools](#browser-preview-and-builds) and a fresh checkout of the matching public firmware tag, run one of these examples. Use a new output directory each time.
+
+```sh
+python3 keyboard_build.py my_design corne_choc_pro compact both /path/to/qmk out-wired
+python3 keyboard_build.py my_design sofle_choc_pro_bt standard right /path/to/zmk-config out-bt
+```
+
+Append `--connection dongle` for an existing BT dongle setup. The lower-level `build.py` and pull request artifacts are for integration checks. They omit the hardware selection required for manual installation.
+
 ### Submit a pull request
 
 **[Winter Display Contest](https://displays.keebart.com/contest.html#boards)** — Sign in with GitHub and choose **Join contest** before opening a contest pull request. Your username must appear on the public participant list through voting. Use the same account to submit during the entry period. A pull request opened before registration cannot qualify. Regular contributions and voting don’t require public registration.

@@ -25,6 +25,7 @@ KINDS = {"oled_64x128": "oled", "sharp_mip_68x160": "sharp_mip"}
 
 
 DEFAULT_PRESET = "keebart_horizon"
+KEYBOARD_TEST_BIT = 0x10000000
 
 
 def number(name):
@@ -130,7 +131,7 @@ def validate(data, wireless, role):
     return payload
 
 
-def build(name, board, role, source, out):
+def build(name, board, role, source, out, *, keyboard_test=False, screen=True):
     meta = read(name)
     model, base, snippet = BOARDS[board]
     kind = "sharp_mip_68x160" if snippet else "oled_64x128"
@@ -150,14 +151,21 @@ def build(name, board, role, source, out):
     old = "kdg_add(r,0,KDG_BOOT,reset,r->retained);"
     if original.count(old) != 1:
         raise ValueError("Unknown diagnostic schema")
-    marker = f"KDP1:{number(name):07x}:{model}:{role}:{release}"
+    # Gallery IDs use exactly 28 bits. Keep test firmware distinct even for
+    # a fork of a listed design. The low bit in the boot record is retained.
+    code = number(name) | (KEYBOARD_TEST_BIT if keyboard_test else 0)
+    marker = f"KDP1:{code:07x}:{model}:{role}:{release}"
     insert = (
         'static const volatile char identity[]="' + marker + '";'
         " (void)identity[0]; kdg_add(r,0,KDG_BOOT,reset,r->retained | "
-        + str(number(name) << 1)
+        + str(code << 1)
         + "u);"
     )
-    changes = animation_sources(source, common, bool(snippet), animation_mode(path))
+    if not screen and not (keyboard_test and snippet):
+        raise ValueError("Only a wireless keyboard test can omit a screen")
+    changes = (
+        animation_sources(source, common, bool(snippet), animation_mode(path)) if screen else {}
+    )
     changes[diag] = original.replace(old, insert)
     originals = {file: file.read_bytes() for file in changes}
     try:
@@ -170,9 +178,9 @@ def build(name, board, role, source, out):
             options = [
                 "-DZMK_CONFIG=" + str(source / "config"),
                 "-DZMK_EXTRA_MODULES=" + str(source),
-                "-DSHIELD=sharp_mip",
-                "-DKEEBART_MIP_PRESET_FILE=" + str(path),
             ]
+            if screen:
+                options += ["-DSHIELD=sharp_mip", "-DKEEBART_MIP_PRESET_FILE=" + str(path)]
             snip = snippet if role == "left" else "keebart-studio-peripheral"
             if os.environ.get("ZEPHYR_MODULES"):
                 subprocess.run(
@@ -234,7 +242,9 @@ def build(name, board, role, source, out):
     if marker.encode() not in validate(data, bool(snippet), role):
         raise ValueError("Missing preset identity")
     out.mkdir(exist_ok=True, parents=True)
-    (out / f"{name}-{model}-{role}-{release}.uf2").write_bytes(data)
+    image = out / f"{name}-{model}-{role}-{release}.uf2"
+    image.write_bytes(data)
+    return image
 
 
 if __name__ == "__main__":

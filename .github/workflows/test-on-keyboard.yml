@@ -1,0 +1,92 @@
+name: Test on my keyboard
+on:
+  workflow_dispatch:
+    inputs:
+      design:
+        description: Design folder ID from presets/community
+        required: true
+        type: string
+      keyboard:
+        description: Keyboard model
+        required: true
+        type: choice
+        options: [corne_choc_pro, sofle_choc_pro, corne_choc_pro_bt, sofle_choc_pro_bt, piantor_pro_bt]
+      size:
+        description: Size (standard is 6 columns, compact is 5, Sofle is always standard)
+        required: true
+        type: choice
+        options: [standard, compact]
+      displays:
+        description: Physically installed displays
+        required: true
+        type: choice
+        options: [both, left, right]
+      connection:
+        description: Use direct unless your BT keyboard is paired to a Keebart USB dongle
+        required: true
+        type: choice
+        options: [direct, dongle]
+      studio:
+        description: Studio version already installed on your keyboard (e.g. 0.15.4)
+        required: true
+        type: string
+        default: '0.15.4'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    container:
+      image: ${{ endsWith(inputs.keyboard, '_bt') && 'docker.io/zmkfirmware/zmk-build-arm@sha256:edb1c953438c6f720ddb79c3762f3972013b7fbbaf4fff3592fc869983e7afc5' || 'ghcr.io/qmk/qmk_cli@sha256:b7d7fa8fb4432b569931de5ad59098cb788f440ed61a62c5126746b71aee0f4a' }}
+    env:
+      DESIGN: ${{ inputs.design }}
+      BOARD_NAME: ${{ inputs.keyboard }}
+      SIZE: ${{ inputs.size }}
+      DISPLAYS: ${{ inputs.displays }}
+      CONNECTION: ${{ inputs.connection }}
+      STUDIO_VERSION: ${{ inputs.studio }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check the design and physical layout
+        run: |
+          python3 - <<'PY'
+          import os
+          from keyboard_build import check_selection
+          check_selection(*(os.environ[k] for k in ("DESIGN", "BOARD_NAME", "SIZE", "DISPLAYS", "CONNECTION")))
+          PY
+      - if: "!endsWith(inputs.keyboard, '_bt')"
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Keebart/vial-qmk-keebart
+          ref: refs/tags/v${{ inputs.studio }}
+          submodules: recursive
+          persist-credentials: false
+          path: firmware
+      - if: endsWith(inputs.keyboard, '_bt')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: Keebart/zmk-config
+          ref: refs/tags/v${{ inputs.studio }}
+          persist-credentials: false
+          path: firmware
+      - if: endsWith(inputs.keyboard, '_bt')
+        name: Prepare wireless dependencies
+        run: |
+          cp -R firmware/config config
+          west init -l config
+          west update --fetch-opt=--filter=blob:none
+          west zephyr-export
+      - name: Build and verify the keyboard files
+        run: |
+          python3 keyboard_build.py "$DESIGN" "$BOARD_NAME" "$SIZE" "$DISPLAYS" firmware keyboard-test --connection "$CONNECTION"
+          cat keyboard-test/READ-ME.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ inputs.design }}-${{ inputs.keyboard }}-${{ inputs.size }}-${{ inputs.displays }}-${{ inputs.connection }}-${{ inputs.studio }}
+          path: keyboard-test/
+          if-no-files-found: error

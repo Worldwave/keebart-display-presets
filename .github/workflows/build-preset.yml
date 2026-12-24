@@ -23,7 +23,7 @@ permissions:
 jobs:
   catalog:
     if: >-
-      github.ref == 'refs/heads/main' &&
+      github.repository == 'Keebart/display-presets' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'schedule' || inputs.catalog_only)
     runs-on: ubuntu-latest
     outputs:
