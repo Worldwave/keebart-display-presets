@@ -2530,25 +2530,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define RIDGE_INSET_LOW 5    /* how much is missing on each side of the lowest line. More would hide the tops of A and P. */
 #define RIDGE_NARROW_HIGH 11 /* the same at the top, where the last line shrinks to nothing */
 #define RIDGE_SINK 8         /* pixels below the top where the hills start to sink */
-#define RIDGE_NUDGE 1        /* how far the last tips may reach above the top, wave included. Higher hills sink earlier. */
-
-/* Each line carries a small wave, as if a synth played the typing: round as the Bass for an even rhythm, leaning and sharp as
- * the Supersaw for an uneven one. A line keeps the rhythm it was typed with, and a line without presses is straight. While
- * there is typing, the wave runs to the right along all lines, by whole pixels, so that its shape does not shimmer. */
-#define RIPPLE_TALL 512      /* on the hills, from its lowest to its highest point, in 1/256 pixels */
-#define RIPPLE_FULL 3        /* hills from this height on carry all of it, in pixels */
-#define RIPPLE_LOW 128       /* the share that flat parts carry, of 256 */
-#define RIPPLE_WIDE 17       /* pixels from one peak to the next */
-#define RIPPLE_SHIFT 3       /* half pixels that it is ahead of the line in front, so that the peaks form slanted fronts. An odd
-                              * number makes neighbouring lines move in turns, which is calmer than all at once. */
-#define RIPPLE_SPEED 5       /* pixels per second */
-#define RIPPLE_REST_MS 1500  /* it slows down and stops within this time after a press */
-#define RHYTHM_BREAK_MS 2000 /* a longer pause is a break and says nothing about the rhythm, */
-#define RHYTHM_BREAK 640     /* and so does one this much longer than the usual pace: 256 = twice, 640 = 5.6 times */
-#define RHYTHM_PACE 16       /* the usual pace is an average over about this many presses, */
-#define RHYTHM_UNEVEN 10     /* and the unevenness over this many */
-#define RHYTHM_BASS 50       /* pure Bass up to this unevenness, 256 = pauses are off by a factor of 2 on average */
-#define RHYTHM_SUPERSAW 170  /* pure Supersaw from here */
+#define RIDGE_NUDGE 1        /* how far the last tips may reach above the top. Higher hills sink earlier. */
 
 /* The picture is one string of bits, row after row, and 4 bytes can be changed at once. The compiler turns these copies into
  * single instructions. */
@@ -2597,6 +2579,7 @@ typedef struct {
 
 #define PRESSED 1 /* a redraw because of a key press */
 #define RENAMED 2 /* the last key has another name */
+#define EXTRA 4   /* a redraw between two frames, for whatever reason */
 
 static int read_redraw(rhythm_t *r, const ksm_state_t *s) {
     /* The display state has no key counter, but a key press redraws the screen at once. So a redraw that comes well before
@@ -2606,7 +2589,7 @@ static int read_redraw(rhythm_t *r, const ksm_state_t *s) {
     int early = now - r->last_ms < KEY_MS && now - r->timed_ms < KEY_MS;
     int other = s->wpm != r->wpm || (r->mods & ~s->mods);
     for (int i = 0; s->last_key[i]; i++) name = name * 31 + (uint8_t)s->last_key[i];
-    int found = name != r->name ? RENAMED : 0;
+    int found = (name != r->name ? RENAMED : 0) | (early ? EXTRA : 0);
     r->last_ms = now;
     r->name = name;
     r->wpm = s->wpm;
@@ -3055,47 +3038,7 @@ static struct {
     uint32_t named_ms;               /* since when the last key has its name */
     uint8_t waiting;                 /* whether a key press is not counted yet */
     uint8_t presses[SPANS][COLUMNS]; /* [0] = newest */
-    uint8_t sharp[SPANS];            /* shape of the wave on each line: 0 = Bass, 255 = Supersaw */
-    uint8_t pauses;                  /* in the averages so far, up to RHYTHM_PACE */
-    int16_t pace, uneven;            /* usual length of a pause, 256 * log2(ms), and how far off the pauses are on average */
-    uint32_t press_ms, drawn_ms;     /* last press of any key, last redraw */
-    uint32_t ran;                    /* how far the wave has run, in 1/65536 pixels, less than one wave */
-    uint8_t shift;                   /* and how far it is behind on the newest line, in half pixels */
 } typing;
-
-static int log2_256(uint32_t v) { /* 256 * log2(v), v > 0, straight between the powers of 2 */
-    int n = 31 - __builtin_clz(v);
-    return n * 256 + (int)((v << (31 - n) >> 23) & 255);
-}
-
-/* How even the typing is, from the pauses between presses. Which key it was does not matter. */
-static void follow_rhythm(uint32_t now) {
-    uint32_t pause = now - typing.press_ms;
-    if (typing.press_ms && pause && pause <= RHYTHM_BREAK_MS) {
-        int length = log2_256(pause);
-        if (!typing.pauses) typing.pace = (int16_t)length;
-        int off = length - typing.pace;
-        if (off < RHYTHM_BREAK) {
-            /* Plain averages at first, or an odd pause at the very start would count for too long. */
-            if (typing.pauses < RHYTHM_PACE) typing.pauses++;
-            typing.pace = (int16_t)(typing.pace + off / typing.pauses);
-            int n = typing.pauses < RHYTHM_UNEVEN ? typing.pauses : RHYTHM_UNEVEN;
-            typing.uneven = (int16_t)(typing.uneven + ((off < 0 ? -off : off) - typing.uneven) / n);
-        }
-    }
-    typing.press_ms = now;
-    int sharp = (typing.uneven - RHYTHM_BASS) * 255 / (RHYTHM_SUPERSAW - RHYTHM_BASS);
-    typing.sharp[0] = (uint8_t)(sharp < 0 ? 0 : sharp > 255 ? 255 : sharp);
-}
-
-/* Added up, and not worked out from the time, so that the wave never jumps when it slows down. */
-static void run_ripple(uint32_t now) {
-    uint32_t passed = now - typing.drawn_ms, quiet = now - typing.press_ms;
-    typing.drawn_ms = now;
-    if (!typing.press_ms || passed > 500 || quiet >= RIPPLE_REST_MS) return;
-    typing.ran += RIPPLE_SPEED * 65536 / 1000 * passed * (RIPPLE_REST_MS - quiet) / RIPPLE_REST_MS;
-    typing.ran %= RIPPLE_WIDE * 65536;
-}
 
 /* Move the counts on by one line for each time span that has passed. Returns the number of lines. */
 static int age(uint8_t presses[][COLUMNS], int lines, uint32_t *since_ms, uint32_t span_ms, uint32_t now) {
@@ -3121,11 +3064,7 @@ static void count(uint8_t *presses) {
 
 static void advance_typing(const ksm_state_t *s) {
     uint32_t now = s->now_ms;
-    for (int n = age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now); n; n--) {
-        for (int line = SPANS - 1; line; line--) typing.sharp[line] = typing.sharp[line - 1]; /* the newest keeps its shape */
-        typing.shift = (uint8_t)((typing.shift + RIPPLE_SHIFT) % (2 * RIPPLE_WIDE)); /* so that the older lines keep theirs */
-    }
-    run_ripple(now);
+    age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now);
     /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
      * a new name counts at once, and a press without one counts as the same key again. */
     int found = read_redraw(&typing.redraws, s), pressed = found & PRESSED, renamed = found & RENAMED;
@@ -3133,7 +3072,6 @@ static void advance_typing(const ksm_state_t *s) {
     if (pressed && now - typing.named_ms > KEY_AGAIN_MS) typing.waiting = 1; /* else it is the redraw for that name */
     if (!renamed && (!typing.waiting || pressed)) return;
     /* A press without a new name is counted one redraw late. */
-    follow_rhythm(renamed ? now : typing.redraws.key_ms);
     typing.waiting = 0;
     int column = key_column(s->last_key);
     if (column < 0) return;
@@ -3182,14 +3120,12 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
         /* Shrink the hills as a whole, and never cut them off. */
         int32_t sink = left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256;
         if (tallest) {
-            const int32_t room = ((left + RIDGE_NUDGE) * 256 - RIPPLE_TALL / 2) * 16 / tallest;
+            const int32_t room = (left + RIDGE_NUDGE) * 256 * 16 / tallest;
             if (sink > room) sink = room < 0 ? 0 : room;
         }
         for (int i = 0; i < RIDGE_SAMPLES; i++) height[i] *= sink;
         height[RIDGE_SAMPLES] = height[RIDGE_SAMPLES - 1];
 
-        /* One wave rises until `crest` of 256 and falls after it: in the middle for the Bass, late for the Supersaw. */
-        const int32_t crest = 128 + typing.sharp[line] * 100 / 255, rise = 65536 / crest, fall = 65536 / (256 - crest);
         const int inset = ridge_inset(up, RIDGE_NARROW_LOW, RIDGE_INSET_LOW) + ridge_inset(left, RIDGE_NARROW_HIGH, KSM_WIDTH / 2);
         const int first = inset, last = (int)KSM_WIDTH - 1 - inset, base = bottom - up;
         if (!tallest) { /* a straight line */
@@ -3199,24 +3135,10 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
             }
             continue;
         }
-        /* The wave ends flat, too, so it gets lower with the hills. */
-        const int32_t tall = RIPPLE_TALL * (left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256) / 256;
-        int32_t swell[RIPPLE_WIDE]; /* from -128 to 128 */
-        for (int i = 0; i < RIPPLE_WIDE; i++) {
-            const int32_t p = i * 256 / RIPPLE_WIDE;
-            swell[i] = (p < crest ? p * rise >> 8 : (256 - p) * fall >> 8) - 128;
-        }
-        const int behind = (int)(typing.ran >> 15) - typing.shift + line * RIPPLE_SHIFT + 2 * RIPPLE_WIDE; /* half pixels, > 0 */
-        int along = (first + RIPPLE_WIDE - (behind >> 1) % RIPPLE_WIDE) % RIPPLE_WIDE;
         int before = bottom + 1;
         for (int x = first; x <= last; x++) {
             const int32_t at = x * step, part = at >> 8 & 255;
-            int32_t h = (height[at >> 16] * (256 - part) + height[(at >> 16) + 1] * part) >> 8;
-            if (tall) {
-                const int32_t share = h < RIPPLE_FULL * 4096 ? RIPPLE_LOW + h * (256 - RIPPLE_LOW) / (RIPPLE_FULL * 4096) : 256;
-                h += swell[along] * share / 256 * tall / 16;
-                if (++along == RIPPLE_WIDE) along = 0;
-            }
+            const int32_t h = (height[at >> 16] * (256 - part) + height[(at >> 16) + 1] * part) >> 8;
             int y = base - ((h + 2048) >> 12);
             /* Join it to the column before, so that steep slopes have no holes. */
             int from = x > first && before < y ? before + 1 : y, to = x > first && before > y ? before - 1 : y;
@@ -3304,8 +3226,7 @@ static uint32_t status_now(const ksm_state_t *s) {
 /* The same for draw_widget(). */
 static uint32_t widget_now(uint32_t now) {
     uint32_t sum = mix_all(1, typing.presses, sizeof(typing.presses));
-    sum = mix_all(sum, typing.sharp, sizeof(typing.sharp));
-    return mix(mix(sum, typing.shift | (typing.ran >> 15) << 8), (uint32_t)ridge_drift(now));
+    return mix(sum, (uint32_t)ridge_drift(now));
 }
 
 /* The firmware asks for a picture 10 times per second and passes the one from before. What has not changed stays as it is, which
@@ -3340,11 +3261,12 @@ static uint16_t angle(int32_t speed) {
     return (uint16_t)(pose * speed * 4096 / 675); /* 65536 / (360 degrees * 30 poses per second) */
 }
 
-static ww_pose_t advance(const ksm_state_t *s) {
+/* Returns whether this is a frame, and not an extra redraw. */
+static int advance(const ksm_state_t *s, ww_pose_t *pose) {
     uint32_t dt = s->now_ms - motion.redraws.last_ms, last_key = motion.redraws.key_ms;
     int found = read_redraw(&motion.redraws, s);
     /* A new name without an early redraw is a press too: it came just when a frame was due. */
-    if (found == RENAMED && s->last_key[0] && s->now_ms - last_key > KEY_AGAIN_MS) {
+    if ((found & ~EXTRA) == RENAMED && s->last_key[0] && s->now_ms - last_key > KEY_AGAIN_MS) {
         motion.redraws.key_ms = s->now_ms;
         found |= PRESSED;
     }
@@ -3360,7 +3282,8 @@ static ww_pose_t advance(const ksm_state_t *s) {
 
     uint16_t height = (uint16_t)(256 + SWELL * motion.boost / BOOST_MAX);
     motion.boost = motion.boost * FADE_MS / (FADE_MS + dt);
-    return (ww_pose_t){angle(SPEED_CLOUD), angle(SPEED_BASS), angle(SPEED_SUPERSAW), height, height};
+    *pose = (ww_pose_t){angle(SPEED_CLOUD), angle(SPEED_BASS), angle(SPEED_SUPERSAW), height, height};
+    return !(found & EXTRA);
 }
 
 /* Every fifth star is large. The large ones at the top are the star cluster NGC 1981, above the nebula. */
@@ -3374,14 +3297,15 @@ static const uint8_t STARS[][2] = {
 /* The stars that can turn into a nova, as positions in STARS: top left and bottom right. */
 static const uint8_t NOVA_STARS[] = {5, 0};
 
-static struct {
+typedef struct {
     uint32_t last_ms, key_ms;
     uint32_t keys_wpm;           /* typing speed from the key presses this half notices, in 1/256 WPM */
     int32_t glow;                /* height of the waves, 0..65536 */
     uint32_t chance_ms, nova_ms; /* last throw of the dice, start of the last nova */
     uint32_t random;
     uint8_t nova, star; /* whether a nova is running, and where */
-} sky;
+} sky_t;
+static sky_t sky;
 
 static void advance_sky(const ksm_state_t *s) {
     uint32_t now = s->now_ms, dt = now - sky.last_ms;
@@ -3697,24 +3621,53 @@ static void draw_speed(uint8_t fb[KSM_FB_BYTES], int right, int y, unsigned numb
     } while (number);
 }
 
-void ksm_preset_render_right(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
-    ww_pose_t pose = advance(s);
-    advance_sky(s);
+/* All of the right screen, at the time of `shown`. */
+typedef struct {
+    ww_pose_t pose;
+    uint32_t bob, now;
+    sky_t sky;
+} shown_t;
+
+static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm_state_t *s) {
     const int left = (KSM_WIDTH - WW_SIZE) / 2, top = (KSM_HEIGHT - WW_SIZE) / 2 - bob(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
-    draw_nebula(fb, s->now_ms, margin_top);
-    draw_stars(fb, s->now_ms);
+    draw_nebula(fb, shown->now, margin_top);
+    draw_stars(fb, shown->now);
     draw_margin(fb, margin_top);
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
     ksm_fill_rect(fb, 1, 1, 29, 9, 0);
     ksm_fill_rect(fb, 30, 3, 2, 5, 0);
-    draw_battery(fb, 2, 2, s->peripheral_battery, s->peripheral_charging, s->now_ms);
+    draw_battery(fb, 2, 2, s->peripheral_battery, s->peripheral_charging, shown->now);
     /* The connection icon, and left of it, level with its middle, the words per minute. The ground stays dark for three
      * digits, however many there are. The speed comes from the other half, so without a connection there is none. */
     ksm_fill_rect(fb, 45, 1, 22, 9, 0);
     ksm_blit_mask(fb, 59, 2, 7, 7, s->peripheral_connected ? ICON_WIFI_7X7 : ICON_OFF_7X7, 1);
     if (s->peripheral_connected) draw_speed(fb, 56, 3, s->wpm);
 
-    ww_render(&frame, &pose);
+    ww_render(&frame, &shown->pose);
     draw_symbol(fb, left, top);
     if (DARK) invert(fb, 0, KSM_HEIGHT);
+}
+
+/* The animation runs at a steady 10 frames per second. A key press speeds it up, which shows as larger steps from the next frame
+ * on, but it adds no frame, because each changed picture costs far more to send than to draw. So an extra redraw leaves the
+ * picture as it is, news like the typing speed included. If something else is in it, the last frame is drawn once more. */
+void ksm_preset_render_right(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
+    static shown_t shown;
+    static uint32_t picture;
+    ww_pose_t pose;
+    int due = advance(s, &pose);
+    advance_sky(s);
+    if (due) {
+        shown = (shown_t){pose, motion.bob, s->now_ms, sky};
+    } else if (mix_all(1, fb, KSM_FB_BYTES) == picture) {
+        return;
+    }
+    const uint32_t bob_now = motion.bob;
+    const sky_t sky_now = sky;
+    motion.bob = shown.bob;
+    sky = shown.sky;
+    draw_right(fb, &shown, s);
+    motion.bob = bob_now;
+    sky = sky_now;
+    picture = mix_all(1, fb, KSM_FB_BYTES);
 }
