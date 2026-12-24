@@ -2565,7 +2565,9 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define EGG_NOVA_MS 700      /* the first nova, after the symbol is gone */
 #define EGG_PAUSE_MS 1200    /* the shortest time between two novas, */
 #define EGG_PAUSE_MORE 4096  /* and how much longer it can be, a power of 2 */
-#define EGG_NAME_MS 600      /* from one name to the next */
+#define EGG_NAME_MS 200      /* from one name to the next */
+#define EGG_LINE_MS 12       /* for each pixel of its line, */
+#define EGG_LETTER_MS 25     /* and then for each letter */
 
 static int egg_held(const ksm_state_t *s) {
     return (s->mods & EGG_MODS) == EGG_MODS;
@@ -3107,6 +3109,14 @@ static void count(uint8_t *presses) {
 }
 
 
+/* The easter egg on the left screen. Its clock only moves on with the regular frames, 10 per second. A redraw between two frames,
+ * for a key press, must not move anything, or the screen would change more often than that. */
+static struct {
+    uint32_t last_ms, since_ms; /* last regular frame, start of the scrolling texts */
+    uint16_t swell;             /* height of the waves, 0..1024 */
+    uint8_t held;
+} egg;
+
 static void advance_typing(const ksm_state_t *s) {
     uint32_t now = s->now_ms;
     age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now);
@@ -3115,6 +3125,10 @@ static void advance_typing(const ksm_state_t *s) {
     int found = read_redraw(&typing.redraws, s), pressed = found & PRESSED, renamed = found & RENAMED;
     if (renamed) typing.named_ms = now;
     if (pressed && now - typing.named_ms > KEY_AGAIN_MS) typing.waiting = 1; /* else it is the redraw for that name */
+    if (egg_held(s) || egg.swell) { /* the easter egg leaves no traces in the ridges */
+        typing.waiting = 0;
+        return;
+    }
     if (!renamed && (!typing.waiting || pressed)) return;
     /* A press without a new name is counted one redraw late. */
     typing.waiting = 0;
@@ -3136,14 +3150,6 @@ static int ridge_drift(uint32_t now) {
     if (old >= SPAN_MS) old = 0; /* the time is slightly older than the start of the line */
     return (int)(old * RIDGE_STEP / SPAN_MS);
 }
-
-/* The easter egg on the left screen. Its clock only moves on with the regular frames, 10 per second. A redraw between two frames,
- * for a key press, must not move anything, or the screen would change more often than that. */
-static struct {
-    uint32_t last_ms, since_ms; /* last regular frame, start of the scrolling texts */
-    uint16_t swell;             /* height of the waves, 0..1024 */
-    uint8_t held;
-} egg;
 
 static int between_frames(const ksm_state_t *s) {
     return typing.redraws.timed_ms != s->now_ms;
@@ -3859,7 +3865,8 @@ static void draw_small_text(uint8_t fb[KSM_FB_BYTES], int x, int y, const char *
 /* One name after the other: first the line grows, then the letters appear. Both have a dark margin of 1 pixel. */
 static void draw_names(uint8_t fb[KSM_FB_BYTES], uint32_t ms) {
     for (uint32_t i = 0; i < sizeof(NAMES) / sizeof(NAMES[0]) && ms >= i * EGG_NAME_MS; i++) {
-        const int step = (int)((ms - i * EGG_NAME_MS) / 25), whole = NAMES[i].diagonal + NAMES[i].straight;
+        const int32_t since = (int32_t)(ms - i * EGG_NAME_MS), whole = NAMES[i].diagonal + NAMES[i].straight;
+        const int step = since / EGG_LINE_MS;
         const int line = step < whole ? step : whole;
         for (int on = 0; on < 2; on++) {
             int x = NAMES[i].from_x, y = NAMES[i].from_y;
@@ -3870,7 +3877,7 @@ static void draw_names(uint8_t fb[KSM_FB_BYTES], uint32_t ms) {
                 y += NAMES[i].down;
             }
         }
-        int letters = (step - whole) / 3;
+        int letters = (since - whole * EGG_LINE_MS) / EGG_LETTER_MS;
         int all = 0;
         while (NAMES[i].name[all]) all++;
         if (letters > all) letters = all;
