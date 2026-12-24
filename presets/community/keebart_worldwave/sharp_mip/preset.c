@@ -2560,6 +2560,8 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define EGG_SPEED 30         /* pixels per second, to the right */
 #define EGG_STEP 6           /* pixels from one line to the next. The lines spread out, so that the waves have room. */
 #define EGG_SHIFT 4          /* how far each line is ahead of the one below, in pixels: 51 degrees of a wave */
+#define EGG_LAST 26          /* pixels between the top and the line where the waves have become clipped sines */
+#define EGG_CLIP 8           /* how hard the sines are clipped, in quarters: 4 = not at all */
 #define EGG_DETUNE_MS 4000   /* the saws that make up a supersaw drift apart and together again in this time */
 #define EGG_DETUNE 6         /* how far, in pixels */
 #define EGG_LEAVE_MS 1800    /* the symbol leaves the screen or comes back in this time */
@@ -3211,7 +3213,7 @@ static void egg_shape(uint8_t wave[EGG_WIDE], int32_t high) {
         }
         if (clip) {
             int32_t bent = v * v / 256 * (768 - 2 * v) / 256; /* a triangle bent into a sine */
-            bent = 128 + (bent - 128) * 3 / 2;
+            bent = 128 + (bent - 128) * EGG_CLIP / 4;
             bent = bent < 0 ? 0 : bent > 256 ? 256 : bent;
             v += (bent - v) * clip / 256;
         }
@@ -3245,11 +3247,17 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
             height[i] = height[i] * RIDGE_TALL * 16 / (height[i] + RIDGE_HALF);
             if (height[i] > tallest) tallest = height[i];
         }
-        /* The waves of the easter egg stay below the top as well, and leave less room for the hills. */
+        /* The waves of the easter egg stay below the top as well, and leave less room for the hills. A line that has
+         * no room for most of its wave is out of view. */
         int32_t tall = EGG_TALL * egg.swell * 4; /* 1/4096 pixels */
+        if (left * 4096 < tall * 5 / 8) break;
         if (tall > left * 4096) tall = left * 4096;
         uint8_t wave[EGG_WIDE];
-        if (tall) egg_shape(wave, up * 256 / (bottom - top));
+        if (tall) {
+            /* All shapes fit into the lines that are in view: the last one is reached EGG_LAST pixels below the top. */
+            const int high = up * 256 / (bottom - top - EGG_LAST);
+            egg_shape(wave, high > 256 ? 256 : high);
+        }
         const int behind = EGG_WIDE - egg_run() + line * (EGG_WIDE - EGG_SHIFT) % EGG_WIDE;
         /* Shrink the hills as a whole, and never cut them off. */
         int32_t sink = left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256;
