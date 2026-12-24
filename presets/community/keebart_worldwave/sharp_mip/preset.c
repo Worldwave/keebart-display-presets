@@ -2524,22 +2524,24 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define RIDGE_TALL 20    /* no hill gets higher than this, in pixels */
 #define RIDGE_HALF 80    /* density at which it is half as high. One key press counts 8. Doubling this halves a press. */
 
-/* The lines get narrower toward both ends of the widget, with all columns still on them, so that a press at the edge of the
- * keyboard shows at once. Near the upper end the hills also sink, until the line is flat. */
-#define RIDGE_NARROW_LOW 15  /* pixels above the bottom where the lines have their full width */
-#define RIDGE_INSET_LOW 13   /* how much is missing on each side of the lowest line */
-#define RIDGE_NARROW_HIGH 17 /* the same at the top, where the last line shrinks to nothing */
+/* Toward both ends of the widget the lines are cut off at the sides, along a curve. The hills stay where they are. Near the
+ * upper end they also sink, until the line is flat. A line changes its shape only when it moves up by a pixel. */
+#define RIDGE_NARROW_LOW 9   /* pixels above the bottom where the lines have their full width */
+#define RIDGE_INSET_LOW 5    /* how much is missing on each side of the lowest line. More would hide the tops of A and P. */
+#define RIDGE_NARROW_HIGH 11 /* the same at the top, where the last line shrinks to nothing */
 #define RIDGE_SINK 8         /* pixels below the top where the hills start to sink */
 #define RIDGE_NUDGE 1        /* how far the last tips may reach above the top, wave included. Higher hills sink earlier. */
 
 /* Each line carries a small wave, as if a synth played the typing: round as the Bass for an even rhythm, leaning and sharp as
- * the Supersaw for an uneven one. The wave grows with the hills, so a line without presses is straight. On the
- * newest line it runs to the right while there is typing. The lines behind it keep the wave and the rhythm they were typed with,
- * like a recording: with a moving wave on all lines, a third of the picture changed with every frame. */
-#define RIPPLE_TALL 512      /* from its lowest to its highest point, in 1/256 pixels */
+ * the Supersaw for an uneven one. A line keeps the rhythm it was typed with, and a line without presses is straight. While
+ * there is typing, the wave runs to the right along all lines, by whole pixels, so that its shape does not shimmer. */
+#define RIPPLE_TALL 512      /* on the hills, from its lowest to its highest point, in 1/256 pixels */
 #define RIPPLE_FULL 3        /* hills from this height on carry all of it, in pixels */
-#define RIPPLE_WIDE 11       /* pixels from one peak to the next */
-#define RIPPLE_SPEED 10      /* pixels per second */
+#define RIPPLE_LOW 128       /* the share that flat parts carry, of 256 */
+#define RIPPLE_WIDE 17       /* pixels from one peak to the next */
+#define RIPPLE_SHIFT 3       /* half pixels that it is ahead of the line in front, so that the peaks form slanted fronts. An odd
+                              * number makes neighbouring lines move in turns, which is calmer than all at once. */
+#define RIPPLE_SPEED 5       /* pixels per second */
 #define RIPPLE_REST_MS 1500  /* it slows down and stops within this time after a press */
 #define RHYTHM_BREAK_MS 2000 /* a longer pause is a break and says nothing about the rhythm, */
 #define RHYTHM_BREAK 640     /* and so does one this much longer than the usual pace: 256 = twice, 640 = 5.6 times */
@@ -3053,11 +3055,11 @@ static struct {
     uint8_t waiting;                 /* whether a key press is not counted yet */
     uint8_t presses[SPANS][COLUMNS]; /* [0] = newest */
     uint8_t sharp[SPANS];            /* shape of the wave on each line: 0 = Bass, 255 = Supersaw */
-    uint8_t ran[SPANS];              /* and how far it has run, 256 = one wave */
     uint8_t pauses;                  /* in the averages so far, up to RHYTHM_PACE */
     int16_t pace, uneven;            /* usual length of a pause, 256 * log2(ms), and how far off the pauses are on average */
     uint32_t press_ms, drawn_ms;     /* last press of any key, last redraw */
-    uint32_t phase;                  /* the same for the newest line, 65536 = one wave */
+    uint32_t ran;                    /* how far the wave has run, in 1/65536 pixels, less than one wave */
+    uint8_t shift;                   /* and how far it is behind on the newest line, in half pixels */
 } typing;
 
 static int log2_256(uint32_t v) { /* 256 * log2(v), v > 0, straight between the powers of 2 */
@@ -3090,8 +3092,8 @@ static void run_ripple(uint32_t now) {
     uint32_t passed = now - typing.drawn_ms, quiet = now - typing.press_ms;
     typing.drawn_ms = now;
     if (!typing.press_ms || passed > 500 || quiet >= RIPPLE_REST_MS) return;
-    typing.phase += 65536 * RIPPLE_SPEED / RIPPLE_WIDE / 100 * passed / 10 * (RIPPLE_REST_MS - quiet) / RIPPLE_REST_MS;
-    typing.ran[0] = (uint8_t)(typing.phase >> 8);
+    typing.ran += RIPPLE_SPEED * 65536 / 1000 * passed * (RIPPLE_REST_MS - quiet) / RIPPLE_REST_MS;
+    typing.ran %= RIPPLE_WIDE * 65536;
 }
 
 /* Move the counts on by one line for each time span that has passed. Returns the number of lines. */
@@ -3119,10 +3121,8 @@ static void count(uint8_t *presses) {
 static void advance_typing(const ksm_state_t *s) {
     uint32_t now = s->now_ms;
     for (int n = age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now); n; n--) {
-        for (int line = SPANS - 1; line; line--) { /* the newest line starts with the same wave */
-            typing.sharp[line] = typing.sharp[line - 1];
-            typing.ran[line] = typing.ran[line - 1];
-        }
+        for (int line = SPANS - 1; line; line--) typing.sharp[line] = typing.sharp[line - 1]; /* the newest keeps its shape */
+        typing.shift = (uint8_t)((typing.shift + RIPPLE_SHIFT) % (2 * RIPPLE_WIDE)); /* so that the older lines keep theirs */
     }
     run_ripple(now);
     /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
@@ -3139,11 +3139,11 @@ static void advance_typing(const ksm_state_t *s) {
     count(&typing.presses[0][column]);
 }
 
-/* What a line loses on each side, in 1/256 pixels, `far` from the end where it has lost `inset`. `narrow` pixels from there it
- * has its full width. The sides form a parabola. */
-static int32_t ridge_inset(int32_t far, int32_t narrow, int32_t inset) {
-    int32_t left = 256 - far / narrow;
-    return left <= 0 ? 0 : left >= 256 ? inset * 256 : left * left / 256 * inset;
+/* How many pixels a line loses on each side, `far` pixels from the end where it has lost `inset`. `narrow` pixels from there it
+ * has its full width. */
+static int ridge_inset(int far, int narrow, int inset) {
+    int left = narrow - far;
+    return left <= 0 ? 0 : (left * left * inset + narrow * narrow / 2) / (narrow * narrow);
 }
 
 /* From front to back. `highest` holds the highest pixel so far in each column, and what is below it stays hidden. A line
@@ -3155,9 +3155,10 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
     for (int x = 0; x < (int)KSM_WIDTH; x++) highest[x] = (uint8_t)(bottom + 1);
     uint32_t old = now - typing.since_ms;
     if (old >= SPAN_MS) old = 0; /* the time is slightly older than the start of the line */
-    const int32_t drift = (int32_t)(old * RIDGE_STEP * 256 / SPAN_MS); /* 1/256 pixels */
+    const int drift = (int)(old * RIDGE_STEP / SPAN_MS);
+    const int32_t step = (RIDGE_SAMPLES - 1) * 65536 / ((int)KSM_WIDTH - 1);
     for (int line = 0; line < SPANS; line++) {
-        const int32_t up = line * RIDGE_STEP * 256 + drift, left = (bottom - top) * 256 - up;
+        const int up = line * RIDGE_STEP + drift, left = bottom - top - up;
         if (left <= 0) break;
         int32_t height[RIDGE_SAMPLES + 1] = {0}; /* 1/4096 pixels */
         for (int c = 0; c < COLUMNS; c++) {
@@ -3167,32 +3168,38 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
                 height[middle + away] += typing.presses[line][c] * HILL[away < 0 ? -away : away];
             }
         }
-        int32_t tallest = 1; /* 1/16 pixels */
+        int32_t tallest = 0; /* 1/16 pixels */
         for (int i = 0; i < RIDGE_SAMPLES; i++) {
             height[i] = height[i] * RIDGE_TALL * 16 / (height[i] + RIDGE_HALF);
             if (height[i] > tallest) tallest = height[i];
         }
         /* Shrink the hills as a whole, and never cut them off. */
-        const int32_t room = (left + RIDGE_NUDGE * 256 - RIPPLE_TALL / 2) * 16 / tallest;
-        int32_t sink = left < RIDGE_SINK * 256 ? left / RIDGE_SINK : 256;
-        if (sink > room) sink = room < 0 ? 0 : room;
+        int32_t sink = left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256;
+        if (tallest) {
+            const int32_t room = ((left + RIDGE_NUDGE) * 256 - RIPPLE_TALL / 2) * 16 / tallest;
+            if (sink > room) sink = room < 0 ? 0 : room;
+        }
         for (int i = 0; i < RIDGE_SAMPLES; i++) height[i] *= sink;
         height[RIDGE_SAMPLES] = height[RIDGE_SAMPLES - 1];
 
         /* One wave rises until `crest` of 256 and falls after it: in the middle for the Bass, late for the Supersaw. */
         const int32_t crest = 128 + typing.sharp[line] * 100 / 255, rise = 65536 / crest, fall = 65536 / (256 - crest);
-        const int32_t inset = ridge_inset(up, RIDGE_NARROW_LOW, RIDGE_INSET_LOW) + ridge_inset(left, RIDGE_NARROW_HIGH, KSM_WIDTH / 2);
-        const int first = (inset + 128) >> 8, last = (int)KSM_WIDTH - 1 - first, base = bottom - (up >> 8);
-        const int32_t step = last > first ? (RIDGE_SAMPLES - 1) * 65536 / (last - first) : 0;
+        const int inset = ridge_inset(up, RIDGE_NARROW_LOW, RIDGE_INSET_LOW) + ridge_inset(left, RIDGE_NARROW_HIGH, KSM_WIDTH / 2);
+        const int first = inset, last = (int)KSM_WIDTH - 1 - inset, base = bottom - up;
+        /* The wave ends flat, too, so it gets lower with the hills. */
+        const int32_t tall = tallest ? RIPPLE_TALL * (left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256) / 256 : 0;
+        const int behind = (int)(typing.ran >> 15) - typing.shift + line * RIPPLE_SHIFT + 2 * RIPPLE_WIDE; /* half pixels, > 0 */
+        int along = (first + RIPPLE_WIDE - (behind >> 1) % RIPPLE_WIDE) % RIPPLE_WIDE;
         int before = bottom + 1;
         for (int x = first; x <= last; x++) {
-            const int32_t at = (x - first) * step, part = at >> 8 & 255;
+            const int32_t at = x * step, part = at >> 8 & 255;
             int32_t h = (height[at >> 16] * (256 - part) + height[(at >> 16) + 1] * part) >> 8;
-            if (h) {
-                const int32_t p = ((x * (65536 / RIPPLE_WIDE) >> 8) - typing.ran[line]) & 255;
+            if (tall) {
+                const int32_t p = along * 256 / RIPPLE_WIDE;
                 const int32_t wave = p < crest ? p * rise >> 8 : (256 - p) * fall >> 8; /* 0..256 */
-                const int32_t share = h < RIPPLE_FULL * 4096 ? h / (RIPPLE_FULL * 16) : 256;
-                h += (wave - 128) * share / 256 * RIPPLE_TALL / 16;
+                const int32_t share = h < RIPPLE_FULL * 4096 ? RIPPLE_LOW + h * (256 - RIPPLE_LOW) / (RIPPLE_FULL * 4096) : 256;
+                h += (wave - 128) * share / 256 * tall / 16;
+                if (++along == RIPPLE_WIDE) along = 0;
             }
             int y = base - ((h + 2048) >> 12);
             /* Join it to the column before, so that steep slopes have no holes. */
