@@ -60,6 +60,10 @@ Export each screen type separately. If your design supports just one type, remov
 
 ### Submit a pull request
 
+**[Winter Display Contest](https://displays.keebart.com/contest.html#boards)** — Sign in with GitHub and choose **Join contest** before opening a contest pull request. Your username must appear on the public participant list through voting. Use the same account to submit during the entry period. A pull request opened before registration cannot qualify. Regular contributions and voting don’t require public registration.
+
+Include “Winter contest” and Sharp MiP, OLED or both in the title. Include an open-source license in the preset folder and attach an image or animation for each display type to the pull request. One preset can compete on both boards in a single pull request.
+
 Check typing, layer changes, held modifiers, long labels and idle screens. For wireless displays, also check low battery and connection loss.
 
 Choose **Export preview** in the designer or simulator. For custom code, use the local simulator running your design. Pick **PNG** for the current view, or **WebP** or **GIF** for a 2.4-second loop. Both halves appear together. Turn off **Simulate typing** to show just the animation. Preview the result, then download it.
@@ -77,11 +81,13 @@ git push -u origin add-my-design
 2. Set the base to `Keebart/display-presets` on `main`. Select your fork and `add-my-design` as the head branch.
 3. Choose **Create pull request**. Drag the PNG or animation into the pull request description, list supported keyboards and explain any third-party credits and redistribution permissions.
 
-GitHub Actions checks the preview and builds the supported firmware variants. Follow the checks on your pull request. Push fixes to the same branch to update the submission.
+A maintainer may need to approve the workflow for first-time contributors. GitHub Actions checks the preview and builds the supported firmware variants. Follow the checks on your pull request. Push fixes to the same branch to update the submission.
 
 Studio generates its gallery previews from the renderer. Attached images are for review only.
 
-**What happens after review?** Merged designs appear in the [public simulator](https://displays.keebart.com/) after the site rebuilds. Installation in Studio requires a separate compatible firmware build and signed catalog from Keebart. Keep the folder ID stable for future updates.
+**What happens after review?** Merged designs appear in the [public simulator](https://displays.keebart.com/) after the site rebuilds. For an eligible Winter contest entry, the same deployment adds the design to its [contest board or boards](https://displays.keebart.com/contest.html#boards). Keep the contest title and stay registered through voting. We list one design per creator on each board. A fix to an existing design keeps the original creator.
+
+Studio distribution requires a separate Keebart review of the exact source revision. Once approved, the design is built for compatible keyboards and listed in Studio’s Community tab through a signed catalog. Each new Studio release rebuilds approved designs. Keep the folder ID stable for future updates.
 
 ## Drawing directly in C
 
@@ -98,7 +104,7 @@ Read the two `*_preset.h` headers for the state fields and flags. Use the SDK he
 
 Run `python3 gallery.py site` with Clang and wasm-ld to build a standalone simulator for every design. Open `site/index.html`. Set `WASM_CC` to the Clang path if required. The visual designer and regular simulator also work through the local preview server.
 
-GitHub Actions builds the supported variants in independent checkouts for pull requests and manual builds. Only merged designs appear in the public simulator. The site contains no installable firmware. The workflow accepts exact public firmware commit IDs for reproducible rebuilds. Wired boards use one application for both halves. Wireless boards use the direct left, right and dongle-mode left peripheral. Halves without screens use standard firmware. Use the browser-preview artifact to inspect your design before trying it on a keyboard.
+GitHub Actions builds the supported variants in independent checkouts for pull requests and manual builds. Only merged designs appear in the public simulator. The simulator build contains no installable firmware. The site separately mirrors verified, signed Studio releases. The workflow accepts exact public firmware commit IDs for reproducible rebuilds. Wired boards use one application for both halves. Wireless boards use the direct left, right and dongle-mode left peripheral. Halves without screens use standard firmware. Use the browser-preview artifact to inspect your design before trying it on a keyboard.
 
 For a local firmware build use a disposable firmware checkout with the appropriate toolchain. These commands build a wired Corne and a wireless Corne left half.
 

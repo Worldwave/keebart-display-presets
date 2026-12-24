@@ -1,10 +1,17 @@
 name: Build display presets
 on:
   pull_request:
+  schedule:
+    - cron: "17,47 * * * *"
   push:
     branches: [main]
+    paths-ignore: [.github/workflows/build-preset.yml]
   workflow_dispatch:
     inputs:
+      catalog_only:
+        description: Publish the latest signed Studio catalog without building firmware
+        type: boolean
+        default: false
       qmk_ref:
         description: Reviewed QMK revision
         default: feature/keebart-studio-layer-rgb
@@ -14,7 +21,34 @@ on:
 permissions:
   contents: read
 jobs:
+  catalog:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' || inputs.catalog_only)
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.version.outputs.revision }}
+      deploy: ${{ steps.version.outputs.deploy }}
+    steps:
+      - id: version
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          refs=$(git ls-remote https://github.com/Keebart/keebart-studio-releases.git refs/heads/display-catalog)
+          revision=$(awk '{print $1}' <<<"$refs")
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          if [[ "$EVENT" != schedule ]] || [[ "$revision" != "$(curl -fsSL --retry 2 https://displays.keebart.com/catalog-revision.txt)" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
   preview:
+    needs: catalog
+    if: >-
+      !cancelled() && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.catalog_only) ||
+      (needs.catalog.result == 'success' && needs.catalog.outputs.deploy == 'true'))
+    permissions:
+      contents: read
+      pull-requests: read
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -24,6 +58,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang lld
       - id: targets
         run: |
@@ -44,20 +79,32 @@ jobs:
         with:
           name: browser-preview
           path: site
-      # Only public pages, share cards and crawler files go to Pages. Never deploy PR previews,
-      # firmware, build logs, signing metadata or a checkout.
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - if: needs.catalog.outputs.deploy == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir pages
           install -m 644 site/*.html site/robots.txt site/sitemap.xml pages/
-          install -m 644 site/og-simulator.jpg site/og-designer.jpg site/og-guide.jpg pages/
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+          install -m 644 site/og-simulator.jpg site/og-designer.jpg site/og-guide.jpg site/og-contest.jpg pages/
+          mkdir pages/previews
+          install -m 644 site/previews/player.js pages/previews/
+          find site/previews -maxdepth 1 -type f -name '*.wasm' -exec install -m 644 {} pages/previews/ \;
+          python3 contest_entries.py pages
+      - if: needs.catalog.outputs.revision != ''
+        env:
+          REVISION: ${{ needs.catalog.outputs.revision }}
+        run: |
+          git clone --single-branch --depth 1 -b display-catalog https://github.com/Keebart/keebart-studio-releases.git signed
+          test "$(git -C signed rev-parse HEAD)" = "$REVISION"
+          python3 publish_catalog.py signed pages
+          echo "$REVISION" > pages/catalog-revision.txt
+      - if: needs.catalog.outputs.deploy == 'true'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: pages
   pages:
-    needs: preview
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [catalog, preview]
+    if: needs.catalog.outputs.deploy == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -75,14 +122,16 @@ jobs:
   firmware:
     needs: preview
     # Keep Horizon available for PR checks and explicit build runs.
-    if: github.event_name != 'push' || needs.preview.outputs.contributions == 'true'
+    if: >-
+      !cancelled() && needs.preview.result == 'success' && github.event_name != 'schedule' && !inputs.catalog_only &&
+      (github.event_name != 'push' || needs.preview.outputs.contributions == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.preview.outputs.matrix) }}
     container:
-      image: ${{ matrix.role == 'wired' && 'ghcr.io/qmk/qmk_cli' || 'ghcr.io/zmkfirmware/zmk-build-arm:stable' }}
+      image: ${{ matrix.role == 'wired' && 'ghcr.io/qmk/qmk_cli' || 'docker.io/zmkfirmware/zmk-build-arm@sha256:edb1c953438c6f720ddb79c3762f3972013b7fbbaf4fff3592fc869983e7afc5' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

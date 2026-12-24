@@ -93,6 +93,9 @@ def write_blob(folder, data):
 
 def site(folder, names, firmware=None):
     folder.mkdir(exist_ok=True, parents=True)
+    players = folder / "previews"
+    players.mkdir(exist_ok=True)
+    (players / "player.js").write_bytes((ROOT / "preview/contest-player.js").read_bytes())
     entries, ids, links = [], set(), []
     for name in names:
         meta = read(name)
@@ -106,7 +109,10 @@ def site(folder, names, firmware=None):
             path = preset_dir(name) / spec["entry"]
             meta["animation"][disp] = animation_mode(path, disp)
             pixels = render(disp, path)
-            wasm[disp] = base64.b64encode(preview.compile_wasm(disp, path, ROOT / "sdk")).decode()
+            module = preview.compile_wasm(disp, path, ROOT / "sdk")
+            wasm[disp] = base64.b64encode(module).decode()
+            if name != DEFAULT_PRESET:
+                (players / f"{name}-{disp}.wasm").write_bytes(module)
             # Horizon ships in Studio already. Never list it again as a download.
             if firmware is None or name == DEFAULT_PRESET:
                 continue
@@ -171,7 +177,7 @@ def site(folder, names, firmware=None):
         file.write_text(page)
     (folder / "index.html").write_bytes((folder / (names[0] + ".html")).read_bytes())
     paths = [link["path"] for link in links]
-    for tool in ("designer", "guide"):
+    for tool in ("designer", "guide", "contest"):
         path = tool + ".html"
         paths.append(path)
         page = site_metadata.with_metadata(preview.page_html(path), tool, path)

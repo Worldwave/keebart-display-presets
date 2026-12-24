@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Keebart Display Preset Preview</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%2220%2020%20130.41%20130.41%22%3E%3Cg%20transform=%22matrix%280.74617358,0.66575145,0.66575145,-0.74617358,85.204072,85.20384%29%22%3E%3Cpath%20fill=%22%230284c7%22%20fill-rule=%22evenodd%22%20d=%22M%209.6998369,-78.459628%2076.852554,-18.538742%20A%2020,20%200%200%201%2078.4596,9.69984%20L%2018.538742,76.852554%20A%2020,20%200%200%201%20-9.69984,78.4596%20L%20-76.852554,18.538742%20A%2020,20%200%200%201%20-78.4596,-9.69984%20l%2059.920858,-67.152714%20A%2020,20%200%200%201%209.69984,-78.4596%22/%3E%3Cpath%20fill=%22%23f8fafc%22%20fill-rule=%22evenodd%22%20d=%22m%20-29,37.5%20h%2047.291796%20a%209,9%200%201%200%204e-6,-12%20H%20-22%20v%20-9%20h%2056%20v%20-49%20a%205,5%200%200%200%20-5,-5%20h%20-47.291796%20a%209,9%200%201%200%20-4e-6,12%20H%2022%20v%209%20h%20-56%20v%2049%20a%205,5%200%200%200%205,5%22/%3E%3Cpath%20fill=%22%230284c7%22%20fill-rule=%22evenodd%22%20d=%22m%20-22,4.5%20v%20-9%20h%2044%20v%209%20h%20-44%22/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,17 +17,10 @@
 </head>
 <body>
   <div class="shell">
+    <!--contest-banner-->
     <header class="topbar">
       <div class="brand">
-        <div class="logo" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 130.41 130.41">
-            <g transform="matrix(0.74617358,0.66575145,0.66575145,-0.74617358,85.204072,85.20384)">
-              <path fill="#0284c7" fill-rule="evenodd" d="M 9.6998369,-78.459628 76.852554,-18.538742 A 20,20 0 0 1 78.4596,9.69984 L 18.538742,76.852554 A 20,20 0 0 1 -9.69984,78.4596 L -76.852554,18.538742 A 20,20 0 0 1 -78.4596,-9.69984 l 59.920858,-67.152714 A 20,20 0 0 1 9.69984,-78.4596"/>
-              <path fill="#f8fafc" fill-rule="evenodd" d="m -29,37.5 h 47.291796 a 9,9 0 1 0 4e-6,-12 H -22 v -9 h 56 v -49 a 5,5 0 0 0 -5,-5 h -47.291796 a 9,9 0 1 0 -4e-6,12 H 22 v 9 h -56 v 49 a 5,5 0 0 0 5,5"/>
-              <path fill="#0284c7" fill-rule="evenodd" d="m -22,4.5 v -9 h 44 v 9 h -44"/>
-            </g>
-          </svg>
-        </div>
+        <img class="logo" src="apple-touch-icon.png" alt="" width="35" height="35">
         <div class="title-block">
           <h1 id="preset-title">Keebart Display Preset Preview</h1>
           <p id="preset-subtitle">Loading preset…</p>
@@ -53,6 +46,7 @@
         </svg>
         Fork on GitHub
       </a>
+      <!--discord-link-->
     </nav>
 
     <div class="error-banner" id="error-banner">
@@ -160,8 +154,8 @@
         <div class="section">
           <div class="section-head"><span class="section-title">Modifiers &amp; Locks</span></div>
           <div class="row" id="mod-buttons">
-            <button type="button" class="btn" data-mod="1">Shift</button>
-            <button type="button" class="btn" data-mod="2">Ctrl</button>
+            <button type="button" class="btn" data-mod="2">Shift</button>
+            <button type="button" class="btn" data-mod="1">Ctrl</button>
             <button type="button" class="btn" data-mod="4">Alt</button>
             <button type="button" class="btn" data-mod="8">GUI</button>
           </div>
@@ -243,7 +237,10 @@
         // Shared keyboard state
         layer: 0,
         layerName: "BASE",
-        mods: 0,
+        // A physical key release must never clear a scene or button selection.
+        buttonMods: 0,
+        heldMods: 0,
+        get mods() { return this.buttonMods | this.heldMods; },
         locks: 0,
         wpm: 74,
         wpmHist: [12, 24, 38, 45, 58, 64, 71, 68, 76, 74],
@@ -363,7 +360,7 @@
             state.peripheralBattery = 84; state.peripheralCharging = 0; state.peripheralConnected = 1;
             state.transport = 1; state.activeProfile = 0;
             state.profilesBonded = 0b00111; state.profilesConnected = 0b00001;
-            state.layer = 0; state.layerName = "BASE"; state.mods = 0; state.locks = 0;
+            state.layer = 0; state.layerName = "BASE"; state.buttonMods = 0; state.locks = 0;
             state.wpm = 74; state.wpmHist = [12, 24, 38, 45, 58, 64, 71, 68, 76, 74];
             state.lastKey = "Space";
           } else if (id === "usb") {
@@ -371,7 +368,7 @@
             state.peripheralBattery = 68; state.peripheralCharging = 1; state.peripheralConnected = 1;
             state.transport = 0; state.activeProfile = 1;
             state.profilesBonded = 0b01111; state.profilesConnected = 0b00010;
-            state.layer = 2; state.layerName = "NAV"; state.mods = 1 | 8; state.locks = 8 | 1;
+            state.layer = 2; state.layerName = "NAV"; state.buttonMods = 1 | 8; state.locks = 8 | 1;
             state.wpm = 92; state.wpmHist = [34, 48, 56, 72, 81, 86, 94, 88, 90, 92];
             state.lastKey = "Ctrl+S";
           } else if (id === "pairing") {
@@ -379,7 +376,7 @@
             state.peripheralBattery = 255; state.peripheralCharging = 0; state.peripheralConnected = 0;
             state.transport = 1; state.activeProfile = 3;
             state.profilesBonded = 0b00011; state.profilesConnected = 0b00000;
-            state.layer = 1; state.layerName = "CODE"; state.mods = 0; state.locks = 0;
+            state.layer = 1; state.layerName = "CODE"; state.buttonMods = 0; state.locks = 0;
             state.wpm = 0; state.wpmHist = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
             state.lastKey = "";
           } else if (id === "low") {
@@ -387,27 +384,33 @@
             state.peripheralBattery = 19; state.peripheralCharging = 0; state.peripheralConnected = 1;
             state.transport = 1; state.activeProfile = 2;
             state.profilesBonded = 0b00111; state.profilesConnected = 0b00100;
-            state.layer = 4; state.layerName = "Gaming & Symbols"; state.mods = 2 | 4; state.locks = 2 | 4;
+            state.layer = 4; state.layerName = "Gaming & Symbols"; state.buttonMods = 2 | 4; state.locks = 2 | 4;
             state.wpm = 46; state.wpmHist = [20, 26, 30, 38, 42, 40, 44, 48, 45, 46];
             state.lastKey = "Return";
           }
         } else {
           if (id === "typing") {
-            state.layer = 0; state.layerName = "BASE"; state.mods = 0; state.locks = 0;
+            state.layer = 0; state.layerName = "BASE"; state.buttonMods = 0; state.locks = 0;
             state.wpm = 72; state.lastKey = "Space"; state.lastPressMs = state.nowMs;
           } else if (id === "layers") {
-            state.layer = 2; state.layerName = "NAV"; state.mods = 1 | 8; state.locks = 8;
+            state.layer = 2; state.layerName = "NAV"; state.buttonMods = 1 | 8; state.locks = 8;
             state.wpm = 48; state.lastKey = "Ctrl+C"; state.lastPressMs = state.nowMs - 500;
           } else if (id === "idle") {
-            state.layer = 0; state.layerName = "BASE"; state.mods = 0; state.locks = 0;
+            state.layer = 0; state.layerName = "BASE"; state.buttonMods = 0; state.locks = 0;
             state.wpm = 0; state.lastKey = ""; state.lastPressMs = 0;
           } else if (id === "long") {
-            state.layer = 5; state.layerName = "Symbols & Code"; state.mods = 2 | 4; state.locks = 2 | 1;
+            state.layer = 5; state.layerName = "Symbols & Code"; state.buttonMods = 2 | 4; state.locks = 2 | 1;
             state.wpm = 36; state.lastKey = "Return"; state.lastPressMs = state.nowMs - 100;
           }
         }
         syncControlsFromState();
         dirty = true;
+      }
+
+      function syncModifierButtons() {
+        document.querySelectorAll("#mod-buttons .btn").forEach((b) => {
+          b.classList.toggle("active", (state.mods & Number(b.dataset.mod)) !== 0);
+        });
       }
 
       function syncControlsFromState() {
@@ -437,9 +440,7 @@
         document.querySelectorAll("#layer-buttons .btn").forEach((b) => {
           b.classList.toggle("active", Number(b.dataset.layer) === state.layer);
         });
-        document.querySelectorAll("#mod-buttons .btn").forEach((b) => {
-          b.classList.toggle("active", (state.mods & Number(b.dataset.mod)) !== 0);
-        });
+        syncModifierButtons();
         document.querySelectorAll("#lock-buttons .btn").forEach((b) => {
           b.classList.toggle("active", (state.locks & Number(b.dataset.lock)) !== 0);
         });
@@ -748,7 +749,7 @@
 
         document.querySelectorAll("#mod-buttons .btn").forEach((b) => {
           b.addEventListener("click", () => {
-            state.mods ^= Number(b.dataset.mod);
+            state.buttonMods ^= Number(b.dataset.mod);
             syncControlsFromState(); dirty = true; renderNow();
           });
         });
@@ -830,9 +831,26 @@
           }};
         });
 
+        const modifiersOf = (e) => (e.ctrlKey ? 1 : 0) | (e.shiftKey ? 2 : 0) |
+          (e.altKey ? 4 : 0) | (e.metaKey ? 8 : 0);
+
+        function releaseModifiers(remaining) {
+          // A keyup in a text field or dialog may release a previous hold, never start one.
+          const held = state.heldMods & remaining;
+          if (held === state.heldMods) return;
+          state.heldMods = held;
+          syncModifierButtons();
+          dirty = true;
+          renderNow();
+        }
+        window.addEventListener("keyup", (e) => releaseModifiers(modifiersOf(e)));
+        window.addEventListener("blur", () => releaseModifiers(0));
+
         window.addEventListener("keydown", (e) => {
-          if (document.querySelector("dialog[open]") || e.target?.matches?.("input,textarea,select")) return;
+          if (e.repeat || document.querySelector("dialog[open]") || e.target?.isContentEditable ||
+              e.target?.matches?.("input,textarea,select")) return;
           if (e.target?.matches?.("button,a") && [" ", "Enter"].includes(e.key)) return;
+          state.heldMods = modifiersOf(e);
           lastActivity = state.nowMs;
           const label = e.key === " " ? "Space" : e.key.length === 1 ? e.key.toUpperCase() : e.key.slice(0, 10);
           state.lastKey = label;
@@ -849,7 +867,10 @@
         const gallery = $("gallery");
         gallery.hidden = gallery.options.length < 2;
         gallery.onchange = () => { location.href = gallery.value+".html"; };
-        if (location.protocol === 'file:') document.querySelector("nav").hidden = true;
+        if (location.protocol === 'file:') {
+          document.querySelector("nav").hidden = true;
+          document.querySelector(".contest-banner")?.setAttribute("href", "https://displays.keebart.com/contest.html");
+        }
         const b64Map = window.__KEEBART_WASM_B64__;
         const urlMap = window.__KEEBART_WASM_URLS__;
         const inlineMeta = window.__KEEBART_PRESET_META__;
@@ -893,7 +914,8 @@
 
         const sw = $("display-switch");
         sw.classList.toggle("hidden", state.available.length < 2);
-        switchDisplay(state.display);
+        const requested = new URLSearchParams(location.search).get("display");
+        switchDisplay(state.available.includes(requested) ? requested : state.display);
 
         let lastBurstStep = 0;
         let lastLivePoll = 0;

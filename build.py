@@ -48,7 +48,7 @@ def preset_directories():
             name = path.name
             if not re.fullmatch("[a-z][a-z0-9_]{0,31}", name):
                 raise ValueError("Use a lowercase preset folder name")
-            if name in folders or name in {"index", "designer", "guide"}:
+            if name in folders or name in {"index", "designer", "guide", "contest"}:
                 raise ValueError(f"Duplicate or reserved design ID: {name}")
             folders[name] = path
     if folders.get(DEFAULT_PRESET) != ROOT / "presets" / "official" / DEFAULT_PRESET:

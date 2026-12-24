@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Creator guide · Keebart</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%2220%2020%20130.41%20130.41%22%3E%3Cg%20transform=%22matrix%280.74617358,0.66575145,0.66575145,-0.74617358,85.204072,85.20384%29%22%3E%3Cpath%20fill=%22%230284c7%22%20fill-rule=%22evenodd%22%20d=%22M%209.6998369,-78.459628%2076.852554,-18.538742%20A%2020,20%200%200%201%2078.4596,9.69984%20L%2018.538742,76.852554%20A%2020,20%200%200%201%20-9.69984,78.4596%20L%20-76.852554,18.538742%20A%2020,20%200%200%201%20-78.4596,-9.69984%20l%2059.920858,-67.152714%20A%2020,20%200%200%201%209.69984,-78.4596%22/%3E%3Cpath%20fill=%22%23f8fafc%22%20fill-rule=%22evenodd%22%20d=%22m%20-29,37.5%20h%2047.291796%20a%209,9%200%201%200%204e-6,-12%20H%20-22%20v%20-9%20h%2056%20v%20-49%20a%205,5%200%200%200%20-5,-5%20h%20-47.291796%20a%209,9%200%201%200%20-4e-6,12%20H%2022%20v%209%20h%20-56%20v%2049%20a%205,5%200%200%200%205,5%22/%3E%3Cpath%20fill=%22%230284c7%22%20fill-rule=%22evenodd%22%20d=%22m%20-22,4.5%20v%20-9%20h%2044%20v%209%20h%20-44%22/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -31,17 +31,10 @@
 </head>
 <body>
   <main class="shell">
+    <!--contest-banner-->
     <header class="topbar">
       <div class="brand">
-        <div class="logo" aria-hidden="true">
-          <svg xmlns="http://www.w3.org/2000/svg" viewBox="20 20 130.41 130.41">
-            <g transform="matrix(0.74617358,0.66575145,0.66575145,-0.74617358,85.204072,85.20384)">
-              <path fill="#0284c7" fill-rule="evenodd" d="M 9.6998369,-78.459628 76.852554,-18.538742 A 20,20 0 0 1 78.4596,9.69984 L 18.538742,76.852554 A 20,20 0 0 1 -9.69984,78.4596 L -76.852554,18.538742 A 20,20 0 0 1 -78.4596,-9.69984 l 59.920858,-67.152714 A 20,20 0 0 1 9.69984,-78.4596"/>
-              <path fill="#f8fafc" fill-rule="evenodd" d="m -29,37.5 h 47.291796 a 9,9 0 1 0 4e-6,-12 H -22 v -9 h 56 v -49 a 5,5 0 0 0 -5,-5 h -47.291796 a 9,9 0 1 0 -4e-6,12 H 22 v 9 h -56 v 49 a 5,5 0 0 0 5,5"/>
-              <path fill="#0284c7" fill-rule="evenodd" d="m -22,4.5 v -9 h 44 v 9 h -44"/>
-            </g>
-          </svg>
-        </div>
+        <img class="logo" src="apple-touch-icon.png" alt="" width="35" height="35">
         <div class="title-block">
           <h1>Creator guide</h1>
           <p>From your first sketch to a community display</p>
@@ -50,6 +43,7 @@
       <nav class="status-row">
         <a class="btn" href="https://displays.keebart.com/">Simulator</a>
         <a class="btn primary" href="https://displays.keebart.com/designer.html">Design a display</a>
+        <!--discord-link-->
       </nav>
     </header>
     <div class="guide">
@@ -66,7 +60,7 @@ git switch -c add-my-design</code></pre>
           <h2><span>2</span>Start with Keebart Horizon</h2>
           <p>Copy the official design into the community folder. Use a unique name in place of <code>my_design</code> throughout this guide. On macOS or Linux, run</p>
           <pre><code>cp -R presets/official/keebart_horizon presets/community/my_design</code></pre>
-          <p>In the new folder, open <code>preset.json</code>. Match the <strong>id</strong> to your folder name. Use lowercase letters, digits and underscores, starting with a letter. Update the name, tagline, description, author and GitHub link.</p>
+          <p>In the new folder, open <code>preset.json</code>. Match the <strong>id</strong> to your folder name. Use up to 32 lowercase letters, digits and underscores, starting with a letter. The names <code>index</code>, <code>designer</code>, <code>guide</code> and <code>contest</code> are reserved. Update the name, tagline, description, author and GitHub link.</p>
         </section>
         <section class="card">
           <h2><span>3</span>Design and preview</h2>
@@ -77,8 +71,10 @@ git switch -c add-my-design</code></pre>
           <p>Export each screen type separately. For a single screen type, delete the unused folder and remove its entry from <code>displays</code> in <code>preset.json</code>.</p>
         </section>
         <section class="card" id="submit">
-          <h2><span>4</span>Submit your design</h2>
-          <p>Test typing, layer changes and long labels. On wireless screens, try low battery and a lost connection.</p>
+          <h2><span>4</span>Submit your design on GitHub</h2>
+          <p><strong>Entering the Winter Display Contest?</strong> First <a href="contest.html#boards">join the public participant list</a> using GitHub. Open your pull request from that same account after joining and stay on the list through voting. A pull request opened before registration cannot qualify. Regular contributions don’t require contest registration.</p>
+          <p>For contest entries, include “Winter contest” and <strong>Sharp MiP</strong>, <strong>OLED</strong> or both in the pull request title. Add an open-source license to your preset folder and attach an image or animation for each display type. A single preset supporting both types needs only one pull request.</p>
+          <p>No keyboard or display hardware is required. Use the simulator to test typing, layer changes and long labels. For wireless designs, simulate low battery and a lost connection.</p>
           <p>Choose <strong>Export preview</strong> in the designer or simulator. Pick <strong>PNG</strong> for a still or <strong>WebP</strong> or <strong>GIF</strong> for a 2.4-second loop. Both screens appear together. Turn off <strong>Simulate typing</strong> to show just the animation. Download your preview.</p>
           <pre><code>git add presets/community/my_design
 git diff --cached --stat
@@ -107,8 +103,8 @@ git push -u origin add-my-design</code></pre>
         </div>
         <div class="section">
           <h2 class="section-title">After submission</h2>
-          <p>GitHub checks your build. Push changes to the same branch to update your pull request.</p>
-          <p>Reviewed designs appear in the simulator after merging. Installation in Studio requires a separate signed release from Keebart.</p>
+          <p>First-time contributors may see “Awaiting approval” while a maintainer reviews the changes before the build runs. Push fixes to the same branch to update your pull request.</p>
+          <p>After merging, designs appear in the simulator. Keebart adds eligible contest entries to the relevant leaderboards separately. Installation in Studio requires a separate signed release from Keebart.</p>
         </div>
       </aside>
     </div>
