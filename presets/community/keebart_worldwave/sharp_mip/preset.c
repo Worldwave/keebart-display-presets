@@ -3487,7 +3487,7 @@ static void draw_symbol(uint8_t fb[KSM_FB_BYTES], int left, int top) {
 void ksm_preset_render_right(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ww_pose_t pose = advance(s);
     advance_sky(s);
-    const int left = (KSM_WIDTH - WW_SIZE) / 2, top = 64 - bob(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
+    const int left = (KSM_WIDTH - WW_SIZE) / 2, top = (KSM_HEIGHT - WW_SIZE) / 2 - bob(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
     draw_nebula(fb, s->now_ms, margin_top);
     ksm_blit_mask(fb, 59, 2, 7, 7, s->peripheral_connected ? ICON_WIFI_7X7 : ICON_OFF_7X7, 1);
     draw_stars(fb, s->now_ms);
