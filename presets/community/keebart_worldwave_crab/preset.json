@@ -1,0 +1,21 @@
+{
+  "schema": 2,
+  "id": "keebart_worldwave_crab",
+  "name": "Worldwave Crab Nebula",
+  "tagline": "Worldwave symbol in an expanding Crab Nebula",
+  "description": "Your layer, modifiers and last key on the left. On the right, a pixel art Worldwave symbol reacts to your typing in front of the Crab Nebula. Photo: NASA, ESA, CSA, STScI, T. Temim (Princeton University), CC BY 4.0 (modified by Worldwave).",
+  "displays": {
+    "sharp_mip_68x160": {
+      "entry": "sharp_mip/preset.c",
+      "boards": [
+        "corne_choc_pro_bt",
+        "sofle_choc_pro_bt",
+        "piantor_pro_bt"
+      ]
+    }
+  },
+  "author": {
+    "name": "Worldwave",
+    "github": "https://github.com/Worldwave"
+  }
+}
