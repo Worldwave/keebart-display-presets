@@ -3644,7 +3644,7 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     advance_egg(s);
     uint32_t new_status = status_now(s), new_widget = widget_now(s->now_ms);
     int same = mix_all(1, fb, KSM_FB_BYTES) == picture;
-    if (same && between_frames(s)) return; /* a key press waits for the next frame, so there are never more than 10 per second */
+    if (same && egg.swell && between_frames(s)) return; /* a key press waits for the next frame */
     if (same && new_status == status && new_widget == widget) return;
     if (!same || new_status != status) {
         draw_status(fb, s);
