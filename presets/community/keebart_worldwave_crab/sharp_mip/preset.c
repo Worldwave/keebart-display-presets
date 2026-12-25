@@ -2669,7 +2669,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define EGG_PAUSE_MORE 4096  /* and how much longer it can be, a power of 2 */
 #define EGG_NAME_MS 200      /* from one name to the next */
 #define EGG_LINE_MS 12       /* for each pixel of its line, */
-#define EGG_LETTER_MS 25     /* and then for each letter */
+#define EGG_LETTER_MS 18     /* and then for each letter */
 
 static int egg_held(const ksm_state_t *s) {
     return (s->mods & EGG_MODS) == EGG_MODS;
@@ -4016,25 +4016,25 @@ static void draw_speed(uint8_t fb[KSM_FB_BYTES], int right, int y, unsigned numb
 /* Names in the sky, in letters of 3 x 4 pixels. The places were worked out from the coordinates of the objects and four stars in
  * the photo. A line leads from the object to its name: `diagonal` pixels at 45 degrees and then `straight` ones up or down. */
 static const struct {
-    char name[19]; /* a line break starts the second line */
+    char name[25]; /* a line break starts the second line */
     uint8_t x, y;           /* of the name */
     uint8_t from_x, from_y; /* where the line starts, next to the object */
     int8_t right, down;     /* direction */
     uint8_t diagonal, straight;
 } NAMES[] = {
     {"FOREGROUND STAR", 4, 13, 45, 35, 1, -1, 3, 14},
-    {"FILAMENT\nHELIUM", 2, 64, 19, 92, -1, -1, 3, 14},
-    {"GAS POCKET\nHELIUM", 27, 76, 48, 94, -1, -1, 4, 4},
-    {"CRAB PULSAR\n30 RPS", 2, 149, 31, 141, -1, 1, 5, 1}};
+    {"FILAMENT\nSTAR DEBRIS", 2, 64, 21, 51, 1, 1, 2, 9},
+    {"POCKET\nBLOWN BY PULSAR", 8, 78, 48, 96, -1, -1, 4, 4},
+    {"CRAB PULSAR\n30 SPINS/SEC", 2, 149, 31, 141, -1, 1, 5, 1}};
 
 static void draw_small_text(uint8_t fb[KSM_FB_BYTES], int x, int y, const char *text, int letters) {
     /* A to Z, then 0 to 9, a row of 3 pixels per digit: 4 = left, 2 = middle, 1 = right */
     static const uint16_t LETTERS[] = {
         02575, 06757, 07447, 06556, 07647, 07464, 07457, 05755, 07227, 01157, 05665, 04447, 07755, 06555, 07557, 07574, 07571, 06565,
-        03617, 07222, 05557, 05552, 05577, 05225, 05722, 07127, 07557, 02622, 06127, 07217, 05571, 07617, 04777, 07122, 07757, 07771};
+        03617, 07222, 05557, 05552, 05577, 05225, 05722, 07127, 07557, 02622, 06127, 07217, 05571, 07617, 04777, 07122, 07757, 07771, 01224};
     for (; *text && letters > 0; text++, letters--, x += 4) {
         if (*text == ' ') continue;
-        const uint32_t rows = LETTERS[*text >= 'A' ? *text - 'A' : 26 + *text - '0'];
+        const uint32_t rows = LETTERS[*text >= 'A' ? *text - 'A' : *text == '/' ? 36 : 26 + *text - '0'];
         for (int i = 0; i < 12; i++) {
             if (rows >> (11 - i) & 1) ksm_px(fb, x + i % 3, y + i / 3, 1);
         }
