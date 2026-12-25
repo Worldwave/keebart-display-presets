@@ -6,7 +6,7 @@
  *        typing, modifiers, locks and the last key.
  * Right: battery, typing speed and split link. Below them the pixel art Worldwave symbol floats in front of the Crab Nebula
  *        and stars, at 10 frames per second. Every key press speeds it up for a moment, and quick presses add up. Fast typing
- *        sends light outward from the pulsar, and at about 100 WPM it can explode anew. When the keys
+ *        sends light outward from the pulsar, and at about 120 WPM it can explode anew. When the keys
  *        are left alone, all of it slows down after a few seconds and stops. Then the picture stays the same, to save power.
  *
  * What is remembered of the typing: for the ridges, how many keys were pressed in each of 12 keyboard columns, in steps of 10
@@ -2602,7 +2602,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define GLOW_TONES 6      /* height of the waves */
 #define GLOW_SEEN 1024    /* below this height, of 65536, they are left out */
 #define TYPING_MS 2500    /* without a key press for this long, the waves die down */
-#define NOVA_WPM 95       /* a nova is possible from this typing speed */
+#define NOVA_WPM 120      /* a nova is possible from this typing speed */
 #define NOVA_CHANCE 85    /* of 256, once per second */
 #define FLOW1_MS 1900      /* time from one front to the next, in the first train of fronts */
 #define FLOW1_TURNS 4      /* how close they are: 256 / FLOW1_TURNS units of FLOW, which are 2/3 of a pixel */
@@ -4016,22 +4016,22 @@ static void draw_speed(uint8_t fb[KSM_FB_BYTES], int right, int y, unsigned numb
 /* Names in the sky, in letters of 3 x 4 pixels. The places were worked out from the coordinates of the objects and four stars in
  * the photo. A line leads from the object to its name: `diagonal` pixels at 45 degrees and then `straight` ones up or down. */
 static const struct {
-    char name[12];
+    char name[19]; /* a line break starts the second line */
     uint8_t x, y;           /* of the name */
     uint8_t from_x, from_y; /* where the line starts, next to the object */
     int8_t right, down;     /* direction */
     uint8_t diagonal, straight;
 } NAMES[] = {
-    {"EAST BAY", 33, 79, 58, 97, -1, -1, 4, 7},
-    {"JET", 6, 103, 26, 118, -1, -1, 9, 1},
-    {"WISPS", 47, 152, 43, 144, 1, 1, 6, 0},
-    {"PULSAR", 2, 153, 30, 139, -1, 1, 8, 4}};
+    {"FOREGROUND STAR", 4, 13, 45, 35, 1, -1, 3, 14},
+    {"FILAMENT\nHELIUM", 2, 64, 19, 92, -1, -1, 3, 14},
+    {"GAS POCKET\nHELIUM", 27, 76, 48, 94, -1, -1, 4, 4},
+    {"CRAB PULSAR\n30 RPS", 2, 149, 31, 141, -1, 1, 5, 1}};
 
 static void draw_small_text(uint8_t fb[KSM_FB_BYTES], int x, int y, const char *text, int letters) {
     /* A to Z, then 0 to 9, a row of 3 pixels per digit: 4 = left, 2 = middle, 1 = right */
     static const uint16_t LETTERS[] = {
-        02575, 06676, 07447, 06556, 07647, 07464, 07457, 05755, 07227, 01157, 05665, 04447, 07755, 06555, 07557, 07574, 07571, 06565,
-        03617, 07222, 05557, 05552, 05577, 05225, 05722, 07127, 07557, 02622, 06127, 07317, 05571, 07617, 04777, 07122, 07757, 07771};
+        02575, 06757, 07447, 06556, 07647, 07464, 07457, 05755, 07227, 01157, 05665, 04447, 07755, 06555, 07557, 07574, 07571, 06565,
+        03617, 07222, 05557, 05552, 05577, 05225, 05722, 07127, 07557, 02622, 06127, 07217, 05571, 07617, 04777, 07122, 07757, 07771};
     for (; *text && letters > 0; text++, letters--, x += 4) {
         if (*text == ' ') continue;
         const uint32_t rows = LETTERS[*text >= 'A' ? *text - 'A' : 26 + *text - '0'];
@@ -4061,6 +4061,14 @@ static void draw_names(uint8_t fb[KSM_FB_BYTES], uint32_t ms) {
         while (NAMES[i].name[all]) all++;
         if (letters > all) letters = all;
         if (letters <= 0) continue;
+        int first = 0; /* letters in the first line */
+        while (NAMES[i].name[first] && NAMES[i].name[first] != '\n') first++;
+        const int second = letters - first - 1;
+        if (letters > first) letters = first;
+        if (second > 0) {
+            ksm_fill_rect(fb, NAMES[i].x - 1, NAMES[i].y + 4, second * 4 + 1, 6, 0);
+            draw_small_text(fb, NAMES[i].x, NAMES[i].y + 5, NAMES[i].name + first + 1, second);
+        }
         ksm_fill_rect(fb, NAMES[i].x - 1, NAMES[i].y - 1, letters * 4 + 1, 6, 0);
         draw_small_text(fb, NAMES[i].x, NAMES[i].y, NAMES[i].name, letters);
     }
