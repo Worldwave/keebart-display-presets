@@ -836,6 +836,170 @@ static const uint8_t NEBULA[160][34] = {
     {0x43, 0xaa, 0xcc, 0x1c, 0x41, 0x64, 0x5a, 0x55, 0x55, 0x55, 0x55, 0x65, 0x66, 0x66, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x44, 0x44, 0x44, 0x44, 0x54, 0x66, 0x65},
 };
 
+/* Its hard lines, tone 15, which are always lit: one bit per pixel */
+static const uint32_t LINES[160][3] = {
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x1, 0x0},
+    {0x0, 0x1, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x20000000, 0x0},
+    {0x8000, 0x30000000, 0x1},
+    {0x8000, 0x8400000, 0x1},
+    {0x8000, 0x2000000, 0x1},
+    {0x0, 0x80000000, 0x0},
+    {0x8000, 0x80000000, 0x0},
+    {0x8000, 0x80000000, 0x0},
+    {0x8000, 0x80000000, 0x0},
+    {0x10000, 0x80000000, 0x0},
+    {0x20000, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x2, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x7000, 0x800000, 0x0},
+    {0x3c200, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x80000000, 0x0},
+    {0x0, 0x0, 0x2},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x3, 0x0, 0x0},
+    {0x3c, 0x0, 0x0},
+    {0x200, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x18000, 0x0, 0x0},
+    {0x30000, 0x0, 0x0},
+    {0xc0000, 0x0, 0x0},
+    {0x3c00000, 0x0, 0x0},
+    {0xc000000, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x1},
+    {0x0, 0x80000000, 0x0},
+    {0x0, 0x40000000, 0x0},
+    {0x0, 0x20000000, 0x0},
+    {0x0, 0x10000000, 0x0},
+    {0x0, 0x4000000, 0x0},
+    {0x0, 0x4000000, 0x0},
+    {0x0, 0x2000000, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x20000, 0x0, 0x0},
+    {0xd000, 0x0, 0x0},
+    {0x1800, 0x0, 0x0},
+    {0x800, 0x0, 0x0},
+    {0x800, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x8000, 0x0},
+    {0x0, 0x6000, 0x0},
+    {0x0, 0x1000, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x80000000, 0x0, 0x0},
+    {0x80200000, 0x1, 0x0},
+    {0x10180000, 0x1, 0x0},
+    {0x40000, 0x1, 0x0},
+    {0x30000, 0x1, 0x0},
+    {0x8000, 0x3, 0x0},
+    {0x4000, 0x3ff, 0x0},
+    {0xe0002000, 0xc00, 0x0},
+    {0x38001000, 0x1800, 0x0},
+    {0xc001000, 0x1000, 0x0},
+    {0x6000000, 0x0, 0x0},
+    {0x2000000, 0x0, 0x0},
+    {0x1000000, 0x0, 0x0},
+    {0x1000000, 0x0, 0x0},
+    {0x3000000, 0x0, 0x0},
+    {0x0, 0xe0, 0x0},
+    {0x0, 0x1f, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x18000000, 0x0},
+    {0x0, 0x10000000, 0x0},
+    {0x100, 0x20000000, 0x0},
+    {0x100, 0x20000000, 0x0},
+    {0x0, 0x40000000, 0x0},
+    {0x100, 0x40000000, 0x0},
+    {0x200, 0x80000000, 0x0},
+    {0x200, 0x0, 0x0},
+    {0x200, 0x0, 0x0},
+    {0x100, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+    {0x0, 0x0, 0x0},
+};
+
 /* The whole nebula around the pulsar, 2 display pixels per dot, for the nova */
 static const uint8_t NEBULA_FAR[112][56] = {
     {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x51, 0xcc, 0x11, 0x11, 0x11, 0xc5, 0x6c, 0x11, 0x11, 0x11, 0x77, 0x77, 0x15, 0x75, 0xcc, 0x1c, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11},
@@ -3480,7 +3644,7 @@ void ksm_preset_render_left(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     advance_egg(s);
     uint32_t new_status = status_now(s), new_widget = widget_now(s->now_ms);
     int same = mix_all(1, fb, KSM_FB_BYTES) == picture;
-    if (same && egg.swell && between_frames(s)) return; /* a key press waits for the next frame */
+    if (same && between_frames(s)) return; /* a key press waits for the next frame, so there are never more than 10 per second */
     if (same && new_status == status && new_widget == widget) return;
     if (!same || new_status != status) {
         draw_status(fb, s);
@@ -3808,49 +3972,158 @@ static void nova_now(nova_t *n, uint32_t now) {
     }
 }
 
-INLINE int32_t far_tone(int32_t dx, int32_t dy, int32_t zoom) {
-    const uint32_t x = (uint32_t)(FAR_SIZE * 128 + dx * zoom / FAR_STEP) >> 8, y = (uint32_t)(FAR_SIZE * 128 + dy * zoom / FAR_STEP) >> 8;
-    return x < FAR_SIZE && y < FAR_SIZE ? NEBULA_FAR[y][x >> 1] >> (x & 1) * 4 & 15 : 1;
-}
-
 /* How much light a pixel needs, in tones: a 4 x 4 Bayer matrix. Without a nova only the pixels of a checkerboard can be lit, which are
  * those below 12. The nova is brighter. */
 #define LIT 15        /* tone of the hard lines, which are always lit */
 #define NEEDS_MOST 22
 static const uint8_t NEEDS[4][4] = {{3, 17, 7, 17}, {22, 11, 22, 11}, {7, 17, 3, 17}, {22, 11, 22, 11}};
 
-/* Between two fronts the glow may get dark, but the filaments do not. */
+/* Between two fronts the glow may get dark, but the filaments do not: light below FILAMENT_LEAST does not count for them. */
 #define FILAMENT 10 /* from this tone on */
-INLINE int32_t lit_by(int32_t tone, int32_t light) {
-    return tone >= FILAMENT && light < -200 ? -200 : light;
+#define FILAMENT_LEAST -200
+
+/* Which tones are lit at each distance from the pulsar, one bit per tone. Without a nova, light and distance alone decide this, so
+ * it is worked out once per frame, and a pixel only has to look it up. `both` is for the even rows, which need 3 or 7 tones of
+ * light: the lower half is for 3. `odd` is for the odd rows, which need 11. */
+typedef struct {
+    uint32_t both[256];
+    uint16_t odd[256];
+} lit_t;
+
+/* The tones that reach `needs` with this much light. The gaps, tones 0 and 1, stay dark. The hard lines are drawn from LINES. */
+INLINE uint32_t lit_tones(int32_t light, int32_t needs) {
+    int32_t from = needs - (light >> 8); /* the lowest tone, because tone * 256 + light has to be at least needs * 256 */
+    const int32_t lines = needs - (FILAMENT_LEAST >> 8);
+    int32_t thick = from < lines ? from : lines;
+    if (from < 2) from = 2;
+    if (from > FILAMENT) from = FILAMENT;
+    if (thick < FILAMENT) thick = FILAMENT;
+    if (thick > LIT) thick = LIT;
+    return ((1u << FILAMENT) - (1u << from)) | ((1u << LIT) - (1u << thick));
 }
 
-/* One row during a nova */
-static FAST void nova_row(uint32_t words[3], const nova_t *n, const int16_t light[256], int32_t y, int32_t hide_from, int32_t hide_to) {
-    const int32_t dy = y - CORE_Y;
+static FAST void light_tones(lit_t *lit, const int16_t light[256]) {
+    for (int32_t f = 0; f < 256; f++) {
+        lit->both[f] = lit_tones(light[f], 3) | lit_tones(light[f], 7) << 16;
+        lit->odd[f] = (uint16_t)lit_tones(light[f], 11);
+    }
+}
+
+/* What a nova adds up once per frame. The brightness of a pixel is a number for its tone plus one for its distance, in 1/256 tones. */
+typedef struct {
+    int16_t gap[256], thin[256], thick[256];                    /* by distance: for the gaps and hard lines, the shading, the filaments */
+    const int16_t *by_tone[16];                                 /* which of these three */
+    int32_t near[16], far[16];                                  /* by tone, from the part behind the display or from the whole nebula */
+    uint8_t near_x[KSM_WIDTH], far_x[KSM_WIDTH], fly[KSM_WIDTH]; /* the column in each picture, or OUTSIDE. fly = of the splinters */
+} sums_t;
+#define OUTSIDE 255
+
+INLINE int32_t near_at(int32_t d, int32_t zoom, int32_t core, int32_t size) {
+    const int32_t at = core + ((d * zoom + 128) >> 8);
+    return at >= 0 && at < size ? at : OUTSIDE;
+}
+
+INLINE int32_t far_at(int32_t d, int32_t zoom) {
+    const uint32_t at = (uint32_t)(FAR_SIZE * 128 + d * zoom / FAR_STEP) >> 8;
+    return at < FAR_SIZE ? (int32_t)at : OUTSIDE;
+}
+
+static FAST void nova_sums(sums_t *sums, const nova_t *n, const int16_t light[256]) {
+    for (int32_t f = 0; f < 256; f++) {
+        const int32_t burst = n->burst[f];
+        sums->gap[f] = (int16_t)burst; /* the gaps stay dark but for the blast */
+        sums->thin[f] = (int16_t)(burst + light[f]);
+        sums->thick[f] = (int16_t)(burst + (light[f] < FILAMENT_LEAST ? FILAMENT_LEAST : light[f]));
+    }
+    for (int32_t tone = 0; tone < 16; tone++) {
+        sums->by_tone[tone] = tone < 2 || tone == LIT ? sums->gap : tone < FILAMENT ? sums->thin : sums->thick;
+        const int32_t sum = (tone == LIT ? NEEDS_MOST : tone) * 256;
+        sums->near[tone] = sum + (tone > 7 ? n->heat : 0);
+        sums->far[tone] = sum + (tone > 4 ? n->heat : 0);
+    }
     for (int32_t x = 0; x < (int32_t)KSM_WIDTH; x++) {
-        if (x >= hide_from && x <= hide_to) continue;
-        const int32_t f = FLOW[y][x >> 1], dx = x - CORE_X;
-        int32_t tone, sum = n->burst[f];
-        if (n->front < 0) {
-            tone = NEBULA[y][x >> 1] >> (x & 1) * 4 & 15;
-        } else if (f > n->front) {
-            tone = 1;
-        } else {
-            /* First from the small picture of the whole nebula, then from the part behind the display. Pixel by pixel one takes
-             * over from the other, because the first has more threads, and to lose all at once would show. */
-            const int32_t sx = CORE_X + ((dx * n->zoom + 128) >> 8), sy = CORE_Y + ((dy * n->zoom + 128) >> 8);
-            const int inside = n->near > ((x * 5 + y * 3) & 7) && sx >= 0 && sx < (int32_t)KSM_WIDTH && sy >= 0 && sy < (int32_t)KSM_HEIGHT;
-            tone = inside ? NEBULA[sy][sx >> 1] >> (sx & 1) * 4 & 15 : far_tone(dx, dy, n->zoom);
-            if (tone > (inside ? 7 : 4)) sum += n->heat;
-            if (n->splinters && far_tone(dx, dy, n->splinters) > 9) {
-                if (tone < 8) tone = 8;
-                sum += n->shine;
+        sums->near_x[x] = (uint8_t)near_at(x - CORE_X, n->zoom, CORE_X, KSM_WIDTH);
+        sums->far_x[x] = (uint8_t)far_at(x - CORE_X, n->zoom);
+        sums->fly[x] = (uint8_t)far_at(x - CORE_X, n->splinters);
+    }
+}
+
+INLINE int32_t tone_in(const uint8_t *row, int32_t x) {
+    return row[x >> 1] >> (x & 1) * 4 & 15;
+}
+
+/* The pixels from `x` to before `to` in one row during a nova. `flying` = with splinters */
+INLINE void nova_run(uint32_t words[3], const nova_t *n, const sums_t *sums, int32_t y, int32_t x, int32_t to, const int flying) {
+    const int32_t near_y = near_at(y - CORE_Y, n->zoom, CORE_Y, KSM_HEIGHT), far_y = far_at(y - CORE_Y, n->zoom);
+    const uint8_t *flow = FLOW[y], *near = NEBULA[near_y == OUTSIDE ? 0 : near_y], *far = far_y == OUTSIDE ? 0 : NEBULA_FAR[far_y];
+    const uint8_t *fly = flying ? NEBULA_FAR[far_at(y - CORE_Y, n->splinters)] : 0;
+    const int32_t part = near_y == OUTSIDE ? 0 : n->near, front = n->front;
+    const uint8_t *needs = NEEDS[y & 3];
+    while (x < to) {
+        uint32_t bits = 0, bit = 1u << (x & 31);
+        const int32_t word = x >> 5, stop = to < word * 32 + 32 ? to : word * 32 + 32;
+        for (; x < stop; x++, bit <<= 1) {
+            const int32_t f = flow[x >> 1];
+            int32_t sum;
+            if (f > front) { /* the blast is not here yet */
+                sum = 256 + sums->gap[f];
+            } else {
+                /* First from the small picture of the whole nebula, then from the part behind the display. Pixel by pixel one
+                 * takes over from the other, because the first has more threads, and to lose all at once would show. */
+                int32_t tone = 1, at;
+                if (part > ((x * 5 + y * 3) & 7) && (at = sums->near_x[x]) != OUTSIDE) {
+                    tone = tone_in(near, at);
+                    sum = sums->near[tone];
+                } else {
+                    if (far && (at = sums->far_x[x]) != OUTSIDE) tone = tone_in(far, at);
+                    sum = sums->far[tone];
+                }
+                if (flying && (at = sums->fly[x]) != OUTSIDE && tone_in(fly, at) > 9) {
+                    if (tone < 8) {
+                        sum += (8 - tone) * 256;
+                        tone = 8;
+                    }
+                    sum += n->shine;
+                }
+                sum += sums->by_tone[tone][f];
             }
+            if (sum >= needs[x & 3] * 256) bits |= bit;
         }
-        if (tone == LIT) sum += NEEDS_MOST * 256 - LIT * 256; /* the hard lines */
-        else if (tone > 1) sum += lit_by(tone, light[f]);     /* the gaps stay dark but for the blast */
-        if (tone * 256 + sum >= NEEDS[y & 3][x & 3] * 256) words[x >> 5] |= 1u << (x & 31);
+        words[word] |= bits;
+    }
+}
+
+static FAST void nova_row(uint32_t words[3], const nova_t *n, const sums_t *sums, int32_t y, int32_t x, int32_t to) {
+    if (n->splinters && far_at(y - CORE_Y, n->splinters) != OUTSIDE) nova_run(words, n, sums, y, x, to, 1);
+    else nova_run(words, n, sums, y, x, to, 0);
+}
+
+/* The same without a nova, for the pairs of pixels from `from` to before `to`, both even. One of each pair is on the checkerboard,
+ * only these can be lit. The bits of a word are gathered from the right to the left, which needs no counting. */
+INLINE void quiet_row(uint32_t words[3], const lit_t *lit, int32_t y, int32_t from, int32_t to) {
+    const uint8_t *tones = NEBULA[y] + to, *flow = FLOW[y] + to, *start = NEBULA[y] + from;
+    const uint32_t first = y & 2 ? 0 : 16, second = 16 - first; /* which half of lit->both a right and a left pair need */
+    while (tones > start) {
+        const int32_t word = (int32_t)(tones - NEBULA[y] - 1) >> 4;
+        const uint8_t *stop = NEBULA[y] + word * 16;
+        uint32_t bits = 0;
+        if (stop < start) stop = start;
+        const int32_t shift = (int32_t)(stop - NEBULA[y] - word * 16) * 2;
+        if (y & 1) {
+            do {
+                tones -= 2, flow -= 2;
+                bits = bits << 2 | ((uint32_t)lit->odd[flow[1]] >> (tones[1] >> 4) & 1);
+                bits = bits << 2 | ((uint32_t)lit->odd[flow[0]] >> (tones[0] >> 4) & 1);
+            } while (tones > stop);
+            bits <<= 1;
+        } else {
+            do {
+                tones -= 2, flow -= 2;
+                bits = bits << 2 | (lit->both[flow[1]] >> ((tones[1] & 15) + first) & 1);
+                bits = bits << 2 | (lit->both[flow[0]] >> ((tones[0] & 15) + second) & 1);
+            } while (tones > stop);
+        }
+        words[word] |= bits << shift;
     }
 }
 
@@ -3868,33 +4141,41 @@ INLINE void put_whole_row(uint8_t fb[KSM_FB_BYTES], int32_t y, uint32_t a, uint3
     }
 }
 
-/* Paints every pixel, also the dark ones, so it comes first and needs no cleared picture. What the margin will cover is left dark,
+/* Paints every pixel, also the dark ones, so it comes first and needs no cleared picture. What the margin will cover is left out,
  * because working it out would be wasted. The gaps around the filaments, tone 1, stay dark except in a nova. */
-static FAST void draw_nebula(uint8_t fb[KSM_FB_BYTES], uint32_t now, int margin_top) {
-    int16_t light[256];
-    nova_t nova;
-    flow_light(light, now);
-    if (sky.nova) nova_now(&nova, now);
+static FAST void draw_quiet(uint8_t fb[KSM_FB_BYTES], const int16_t light[256], int margin_top) {
+    lit_t lit;
+    light_tones(&lit, light);
     for (int32_t y = 0; y < (int32_t)KSM_HEIGHT; y++) {
-        const int32_t hidden = y - margin_top; /* row of the margin */
-        const int32_t half = hidden >= 0 && hidden < MARGIN_ROWS ? MARGIN[hidden] : -1 - (int32_t)KSM_WIDTH;
-        const int32_t hide_from = KSM_WIDTH / 2 - 1 - half, hide_to = KSM_WIDTH / 2 + half;
-        uint32_t words[3] = {0, 0, 0};
-        if (sky.nova) {
-            nova_row(words, &nova, light, y, hide_from, hide_to);
-        } else {
-            const uint8_t *tones = NEBULA[y], *flow = FLOW[y];
-            const int32_t odd = y & 1, needs[2] = {NEEDS[y & 3][odd] * 256, NEEDS[y & 3][odd + 2] * 256};
-            for (int32_t i = 0; i < (int32_t)KSM_WIDTH / 2; i++) {
-                const int32_t tone = tones[i] >> odd * 4 & 15, x = i * 2 + odd;
-                const uint32_t lines = ((tones[i] & 15) == LIT) | (uint32_t)(tones[i] >> 4 == LIT) << 1;
-                if (lines && (x < hide_from || x > hide_to)) words[i >> 4] |= lines << (i * 2 & 31);
-                if (tone < 2 || (x >= hide_from && x <= hide_to)) continue;
-                if (tone * 256 + lit_by(tone, light[flow[i]]) >= needs[i & 1]) words[x >> 5] |= 1u << (x & 31);
-            }
-        }
+        const int32_t hidden = y - margin_top, half = hidden >= 0 && hidden < MARGIN_ROWS ? MARGIN[hidden] : 0;
+        uint32_t words[3] = {LINES[y][0], LINES[y][1], LINES[y][2]};
+        /* The margin clears what is too much. */
+        quiet_row(words, &lit, y, 0, (KSM_WIDTH / 2 - half + 3) / 4 * 2);
+        quiet_row(words, &lit, y, (KSM_WIDTH / 2 + half) / 4 * 2, KSM_WIDTH / 2);
         put_whole_row(fb, y, words[0], words[1], words[2]);
     }
+}
+
+static FAST void draw_nova(uint8_t fb[KSM_FB_BYTES], const int16_t light[256], uint32_t now, int margin_top) {
+    nova_t nova;
+    sums_t sums;
+    nova_now(&nova, now);
+    if (nova.front < 0) nova.front = 256, nova.near = 8; /* the light falls back: still the picture as it was */
+    nova_sums(&sums, &nova, light);
+    for (int32_t y = 0; y < (int32_t)KSM_HEIGHT; y++) {
+        const int32_t hidden = y - margin_top, half = hidden >= 0 && hidden < MARGIN_ROWS ? MARGIN[hidden] : 0;
+        uint32_t words[3] = {0, 0, 0};
+        nova_row(words, &nova, &sums, y, 0, KSM_WIDTH / 2 - half);
+        nova_row(words, &nova, &sums, y, KSM_WIDTH / 2 + half, KSM_WIDTH);
+        put_whole_row(fb, y, words[0], words[1], words[2]);
+    }
+}
+
+static void draw_nebula(uint8_t fb[KSM_FB_BYTES], uint32_t now, int margin_top) {
+    int16_t light[256];
+    flow_light(light, now);
+    if (sky.nova) draw_nova(fb, light, now, margin_top);
+    else draw_quiet(fb, light, margin_top);
 }
 /* A single pixel would be lost in the dither, so small stars are only drawn where the sky around them is dark. */
 static int dark_sky(int x, int y) {
@@ -3916,22 +4197,33 @@ static void put_row(uint8_t fb[KSM_FB_BYTES], int x, int y, uint64_t row, int on
     }
 }
 
+/* Clear or light a small rectangle. What is outside of the screen is left out. */
+static FAST void put_block(uint8_t fb[KSM_FB_BYTES], int x, int y, int w, int h, int on) {
+    int right = x + w, bottom = y + h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (right > (int)KSM_WIDTH) right = KSM_WIDTH;
+    if (bottom > (int)KSM_HEIGHT) bottom = KSM_HEIGHT;
+    if (x >= right) return;
+    for (; y < bottom; y++) put_row(fb, x, y, ((uint64_t)1 << (right - x)) - 1, on);
+}
+
 /* A large star with six spikes, as Webb shows bright ones: up, down, and two on each side. `spike` is the length of the upright spikes from
  * the center, the others are a little shorter. `disc` is the radius of the bright middle in half pixels. */
 static void draw_spikes(uint8_t fb[KSM_FB_BYTES], int x, int y, int spike, int disc, int on) {
     const int side = spike * 7 / 8, grow = on ? 0 : 1;
     for (int i = -spike; i <= spike; i++) {
         const int far = i < 0 ? -i : i, w = grow + (far * 4 < spike && spike > 12);
-        ksm_fill_rect(fb, x - w, y + i - grow, 2 * w + 1, 1 + 2 * grow, (uint8_t)on);
+        put_block(fb, x - w, y + i - grow, 2 * w + 1, 1 + 2 * grow, on);
         if (far > side) continue;
         const int up = far / 2; /* these spikes rise by 1 pixel for every 2 to the side */
-        ksm_fill_rect(fb, x + i - grow, y - up - w, 1 + 2 * grow, 2 * w + 1, (uint8_t)on);
-        ksm_fill_rect(fb, x + i - grow, y + up - w, 1 + 2 * grow, 2 * w + 1, (uint8_t)on);
+        put_block(fb, x + i - grow, y - up - w, 1 + 2 * grow, 2 * w + 1, on);
+        put_block(fb, x + i - grow, y + up - w, 1 + 2 * grow, 2 * w + 1, on);
     }
-    for (int dy = -disc; dy <= disc; dy++) {
-        for (int dx = -disc; dx <= disc; dx++) {
-            if (4 * (dx * dx + dy * dy) <= disc * disc) ksm_px(fb, x + dx, y + dy, (uint8_t)on);
-        }
+    for (int dy = -disc / 2, dx = 0; dy <= disc / 2; dy++) {
+        while (4 * (dx * dx + dy * dy) <= disc * disc) dx++;
+        while (dx && 4 * (dx * dx + dy * dy) > disc * disc) dx--;
+        put_block(fb, x - dx, y + dy, 2 * dx + 1, 1, on);
     }
 }
 
@@ -3953,12 +4245,15 @@ static void draw_flare(uint8_t fb[KSM_FB_BYTES], int age) {
 static const uint16_t SPIKES[9] = {0x10, 0x10, 0x111, 0xd6, 0x38, 0xd6, 0x111, 0x10, 0x10}, CROSS[9] = {0, 0, 0, 0x10, 0x38, 0x10, 0, 0, 0},
                       DISC[9] = {0, 0, 0x38, 0x7c, 0x7c, 0x7c, 0x38, 0, 0};
 
-/* Draws one of them, or clears it with a margin of 1 pixel. */
-static void draw_small(uint8_t fb[KSM_FB_BYTES], int x, int y, const uint16_t rows[9], int clear) {
-    for (int i = 0; i < 81; i++) {
-        if (!(rows[i / 9] >> i % 9 & 1)) continue;
-        if (clear) ksm_fill_rect(fb, x - 5 + i % 9, y - 5 + i / 9, 3, 3, 0);
-        else ksm_px(fb, x - 4 + i % 9, y - 4 + i / 9, 1);
+/* Draws one of them, after clearing its place with a margin of 1 pixel. All of it has to be on the screen, the empty parts aside. */
+static FAST void draw_small(uint8_t fb[KSM_FB_BYTES], int x, int y, const uint16_t shape[9], const uint16_t place[9]) {
+    uint32_t above = 0, here = 0;
+    for (int i = -1; i <= 9; i++) {
+        const uint32_t below = i < 8 ? place[i + 1] : 0, near = above | here | below;
+        if (near) put_row(fb, x - 5, y - 4 + i, near | near << 1 | near << 2, 0);
+        if (i >= 0 && i < 9 && shape[i]) put_row(fb, x - 4, y - 4 + i, shape[i], 1);
+        above = here;
+        here = below;
     }
 }
 
@@ -3972,16 +4267,13 @@ static void draw_stars(uint8_t fb[KSM_FB_BYTES], uint32_t now_ms, uint32_t still
             draw_flare(fb, (int)(now_ms - sky.nova_ms));
         } else if (sky.nova && now_ms - sky.nova_ms - COLLAPSE_MS < FLASH_MS) { /* lost in the flash */
         } else if (i < SPIKED_STARS) { /* the spikes shorten when it twinkles */
-            draw_small(fb, x, y, SPIKES, 1);
-            draw_small(fb, x, y, dim ? CROSS : SPIKES, 0);
+            draw_small(fb, x, y, dim ? CROSS : SPIKES, SPIKES);
         } else if (i == PULSAR) {
-            draw_small(fb, x, y, DISC, 1);
-            draw_small(fb, x, y, dim ? CROSS : DISC, 0);
+            draw_small(fb, x, y, dim ? CROSS : DISC, DISC);
         } else if (i < LARGE_STARS) { /* a cross with a dark margin */
-            for (int dy = -2; dy <= 2; dy++) {
-                for (int dx = -2; dx <= 2; dx++) ksm_px(fb, x + dx, y + dy, !dim && (!dx || !dy) && dx * dx + dy * dy < 2);
-            }
-            if (dim) ksm_px(fb, x, y, 1);
+            for (int dy = -2; dy <= 2; dy++) put_row(fb, x - 2, y + dy, 31, 0);
+            if (!dim) put_block(fb, x, y - 1, 1, 3, 1);
+            put_block(fb, x - !dim, y, 1 + 2 * !dim, 1, 1);
         } else if (!dim && !sky.nova) { /* a single pixel would be lost in the dither, so these need a dark place */
             if (!dark[i]) dark[i] = dark_sky(x, y) ? 1 : 2;
             if (dark[i] == 1) ksm_px(fb, x, y, 1);
