@@ -16,7 +16,7 @@ Copyright (c) 2026 Worldwave. All rights reserved, except for the permission giv
 
 ## CC BY 4.0: the nebula
 
-The nebula on the right screen was made from the photo [Crab Nebula (MIRI and NIRCam image)](https://esawebb.org/images/weic2417a/), credit NASA, ESA, CSA, STScI, T. Temim (Princeton University), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes by Worldwave: cropped, turned, reduced to 68 × 160 pixels and redrawn as black and white dither, with stars at the places of some of the brightest ones in the photo. The arrays `NEBULA`, `NEBULA_FAR` and `FLOW` in `sharp_mip/preset.c` are adapted from it and stay under CC BY 4.0. ESA/Webb, NASA and the others named here do not endorse this design.
+The nebula on the right screen was made from the photo [Crab Nebula (MIRI and NIRCam image)](https://esawebb.org/images/weic2417a/), credit NASA, ESA, CSA, STScI, T. Temim (Princeton University), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes by Worldwave: cropped, turned, reduced to 68 × 160 pixels and redrawn as black and white dither, with only the main filaments, and with stars at the places of some of the brightest ones in the photo. The rings and the jet of the pulsar are drawn larger than in the photo, after the shape seen by Chandra (NASA/CXC/SAO) and Webb. The arrays `NEBULA`, `NEBULA_FAR` and `FLOW` in `sharp_mip/preset.c` are adapted from it and stay under CC BY 4.0. ESA/Webb, NASA and the others named here do not endorse this design.
 
 ## Credit: Keebart Horizon
 
