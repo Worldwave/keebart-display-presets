@@ -2794,7 +2794,6 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #endif
 #define RIDGE_LINES 28   /* how many are shown */
 #define COLUMNS 12       /* of the keyboard */
-#define THUMB_ROW 4      /* the rows above it are 0 to 3 */
 #define RIDGE_STEP 3     /* pixels from one line to the next */
 #define RIDGE_SAMPLES 32 /* from left to right */
 #define RIDGE_TALL 20    /* no hill gets higher than this, in pixels */
@@ -3380,7 +3379,6 @@ static int key_column(const char *key) {
 static struct {
     rhythm_t redraws;
     uint32_t since_ms;               /* start of the newest time span */
-    uint32_t seen;                   /* the firmware's count of key presses at the last one */
     uint32_t named_ms;               /* since when the last key has its name */
     uint16_t pokes[POKE_FRAMES];     /* one bit per column: the last press, and the one before */
     uint8_t rest;                    /* frames since the last poke */
@@ -3426,16 +3424,20 @@ static void advance_typing(const ksm_state_t *s) {
     uint32_t now = s->now_ms;
     age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now);
 #ifdef KSM_POSITION_NONE
-    /* The firmware says where the last pressed key is and counts the presses, so this works with every keymap and also for the same
-     * key again and again. Several presses since the last redraw count as one, because only the last place is known. */
-    if (!(read_redraw(&typing.redraws, s) & EXTRA) && (typing.rest >= POKE_REST || ++typing.rest == POKE_REST)) move_pokes();
-    if (s->last_key_column >= COLUMNS) return; /* no key press yet, or this half has no connection to the one that counts */
-    uint32_t before = typing.seen;
-    typing.seen = s->key_press_count;
-    if (typing.seen == before) return;
-    if (!before && typing.seen > 1) return; /* this half has just started, the keys were pressed earlier */
-    if (egg_held(s) || egg.swell) return;   /* the easter egg leaves no traces in the ridges */
-    int column = s->last_key_row < THUMB_ROW ? s->last_key_column : -1; /* the thumb keys do not count, as Space is one of them */
+    /* The firmware says where the last pressed key is and counts the presses, so this works with every keymap. This part is
+     * Keebart's own example, but for the thumb row. Several presses since the last redraw count as one, at the latest place. */
+    static uint32_t seen;
+    int found = read_redraw(&typing.redraws, s);
+    if (!(found & EXTRA) &&
+        (typing.rest >= POKE_REST || ++typing.rest == POKE_REST))
+        move_pokes();
+
+    if (s->key_press_count == seen) return;
+    seen = s->key_press_count;
+    if (egg_held(s) || egg.swell) return;
+    int column = s->last_key_column;
+    if (column >= COLUMNS || s->last_key_row > 4) return;
+    if (s->last_key_row == 4) column = -1; /* the thumb keys do not count, as Space is one of them */
 #else
     /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
      * a new name counts at once, and a press without one counts as the same key again. */
