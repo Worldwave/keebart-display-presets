@@ -2807,7 +2807,8 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 
 /* Each key press that counts in the ridges also pokes the upper line of the last key's banner up, below the place where it adds to
  * them. A press in the same column starts the poke again, so it never gets higher. */
-#define POKE_FRAMES 2 /* how long it takes, the frame of the press included */
+#define POKE_FRAMES 2 /* its shapes. The next key press moves it on, in the picture that shows that key anyway, */
+#define POKE_REST 4   /* or a pause of so many frames. Each changed picture costs power, so there are none for the pokes alone while typing. */
 #define POKE_WIDE 3   /* pixels on each side of its middle */
 
 /* The easter egg, while the keys in EGG_MODS are held. Left: waves run along all ridges, supersaws at the bottom that turn into
@@ -3377,7 +3378,8 @@ static struct {
     rhythm_t redraws;
     uint32_t since_ms;               /* start of the newest time span */
     uint32_t named_ms;               /* since when the last key has its name */
-    uint16_t pokes[POKE_FRAMES];     /* one bit per column: the presses of this frame, and of the one before */
+    uint16_t pokes[POKE_FRAMES];     /* one bit per column: the last press, and the one before */
+    uint8_t rest;                    /* frames since the last poke */
     uint8_t waiting;                 /* whether a key press is not counted yet */
     uint8_t presses[SPANS][COLUMNS]; /* [0] = newest */
 } typing;
@@ -3404,6 +3406,10 @@ static void count(uint8_t *presses) {
 }
 
 
+static void move_pokes(void) {
+    for (int i = POKE_FRAMES - 1; i >= 0; i--) typing.pokes[i] = i ? typing.pokes[i - 1] : 0;
+}
+
 /* The easter egg on the left screen. Its clock only moves on with the regular frames, 10 per second. A redraw between two frames,
  * for a key press, must not move anything, or the screen would change more often than that. */
 static struct {
@@ -3418,9 +3424,7 @@ static void advance_typing(const ksm_state_t *s) {
     /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
      * a new name counts at once, and a press without one counts as the same key again. */
     int found = read_redraw(&typing.redraws, s), pressed = found & PRESSED, renamed = found & RENAMED;
-    if (!(found & EXTRA)) {
-        for (int i = POKE_FRAMES - 1; i >= 0; i--) typing.pokes[i] = i ? typing.pokes[i - 1] : 0;
-    }
+    if (!(found & EXTRA) && (typing.rest >= POKE_REST || ++typing.rest == POKE_REST)) move_pokes();
     if (renamed) typing.named_ms = now;
     if (pressed && now - typing.named_ms > KEY_AGAIN_MS) typing.waiting = 1; /* else it is the redraw for that name */
     if (egg_held(s) || egg.swell) { /* the easter egg leaves no traces in the ridges */
@@ -3431,9 +3435,11 @@ static void advance_typing(const ksm_state_t *s) {
     /* A press without a new name is counted one redraw late. */
     typing.waiting = 0;
     int column = key_column(s->last_key);
+    move_pokes();
     if (column < 0) return;
     count(&typing.presses[0][column]);
-    typing.pokes[0] |= (uint16_t)(1u << column);
+    typing.pokes[0] = (uint16_t)(1u << column);
+    typing.rest = 0;
 }
 
 /* The place of a keyboard column among the samples of a ridge */
