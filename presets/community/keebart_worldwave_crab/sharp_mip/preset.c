@@ -3585,8 +3585,8 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_clear(fb);
 
     /* 1. Battery (y = 2..9) and connection (y = 2..8) */
-    draw_battery(fb, 0, 2, s->central_battery, s->central_charging, s->now_ms);
-    draw_connection(fb, 60, 2, s);
+    draw_battery(fb, 1, 2, s->central_battery, s->central_charging, s->now_ms);
+    draw_connection(fb, 59, 2, s);
 
     /* 2. Layer name (y = 27..33) in its banner (y = 24..38), with the Bluetooth numbers above (y = 12..23) */
     draw_banner(fb, 24, BENDS_DOWN);
@@ -4407,14 +4407,14 @@ static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm
         draw_symbol(fb, left, top);
     }
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
-    ksm_fill_rect(fb, 1, 1, 25, 10, 0);
-    ksm_fill_rect(fb, 26, 3, 2, 6, 0);
-    draw_battery(fb, 2, 2, s->peripheral_battery, s->peripheral_charging, shown->now);
+    ksm_fill_rect(fb, 2, 1, 25, 10, 0);
+    ksm_fill_rect(fb, 27, 3, 2, 6, 0);
+    draw_battery(fb, 3, 2, s->peripheral_battery, s->peripheral_charging, shown->now);
     /* The connection icon, and left of it, level with its middle, the words per minute. The ground stays dark for three
      * digits, however many there are. The speed comes from the other half, so without a connection there is none. */
-    ksm_fill_rect(fb, 44, 1, 23, 9, 0);
-    ksm_blit_mask(fb, 58, 2, 8, 7, s->peripheral_connected ? ICON_WIFI_8X7 : ICON_OFF_8X7, 1);
-    if (s->peripheral_connected) draw_speed(fb, 55, 3, s->wpm);
+    ksm_fill_rect(fb, 43, 1, 23, 9, 0);
+    ksm_blit_mask(fb, 57, 2, 8, 7, s->peripheral_connected ? ICON_WIFI_8X7 : ICON_OFF_8X7, 1);
+    if (s->peripheral_connected) draw_speed(fb, 54, 3, s->wpm);
     if (DARK) invert(fb, 0, KSM_HEIGHT);
 }
 
