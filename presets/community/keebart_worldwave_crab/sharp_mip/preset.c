@@ -10,8 +10,8 @@
  *        are left alone, all of it slows down after a few seconds and stops. Then the picture stays the same, to save power.
  *
  * What is remembered of the typing: for the ridges, how many keys were pressed in each of 12 keyboard columns, in steps of 10
- * seconds, for about 4 minutes and only in memory. Not which keys, and not their order. The last key is only kept to show it and
- * to notice when it changes.
+ * seconds, for almost 5 minutes and only in memory. Not which keys, and not their order. The last key is only kept to show it
+ * and to notice when it changes.
  *
  * License: MIT, see LICENSE. Not under it are the reserved works of Worldwave, which are the symbol, the typeface and
  * the text between the marks "BEGIN reserved" and "END reserved", and the nebula, made from a photo under CC BY 4.0. NOTICE.md
