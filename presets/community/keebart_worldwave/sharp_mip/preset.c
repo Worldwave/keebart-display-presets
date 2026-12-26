@@ -3982,14 +3982,14 @@ static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm
         draw_symbol(fb, left, top);
     }
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
-    ksm_fill_rect(fb, 2, 1, 25, 10, 0);
-    ksm_fill_rect(fb, 27, 3, 2, 6, 0);
-    draw_battery(fb, 3, 2, s->peripheral_battery, s->peripheral_charging, shown->now);
+    ksm_fill_rect(fb, 0, 1, 25, 10, 0);
+    ksm_fill_rect(fb, 25, 3, 2, 6, 0);
+    draw_battery(fb, 1, 2, s->peripheral_battery, s->peripheral_charging, shown->now);
     /* The connection icon, and left of it, level with its middle, the words per minute. The ground stays dark for three
      * digits, however many there are. The speed comes from the other half, so without a connection there is none. */
-    ksm_fill_rect(fb, 43, 1, 23, 9, 0);
-    ksm_blit_mask(fb, 57, 2, 8, 7, s->peripheral_connected ? ICON_WIFI_8X7 : ICON_OFF_8X7, 1);
-    if (s->peripheral_connected) draw_speed(fb, 54, 3, s->wpm);
+    ksm_fill_rect(fb, 45, 1, 23, 9, 0);
+    ksm_blit_mask(fb, 59, 2, 8, 7, s->peripheral_connected ? ICON_WIFI_8X7 : ICON_OFF_8X7, 1);
+    if (s->peripheral_connected) draw_speed(fb, 56, 3, s->wpm);
     if (DARK) invert(fb, 0, KSM_HEIGHT);
 }
 
