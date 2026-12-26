@@ -2561,11 +2561,11 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define RIDGE_INSET 5  /* how much is missing there on each side. More would hide the tops of A and P. */
 #define RIDGE_SINK 8   /* pixels below the top where the hills start to sink. Higher hills sink earlier, none reaches above the top. */
 
-/* Each key press that counts in the ridges also pokes the upper line of the last key's banner up, below the place where it adds to
- * them. A press in the same column starts the poke again, so it never gets higher. */
+/* Each key press that counts in the ridges pokes two lines up at its place: the upper line of the last key's banner, and the newest
+ * ridge. The hill there only grows when the poke is over. A press in the same column starts the poke again, so it never gets higher. */
 #define POKE_FRAMES 2 /* its shapes. The next key press moves it on, in the picture that shows that key anyway, */
 #define POKE_REST 4   /* or a pause of so many frames. Each changed picture costs power, so there are none for the pokes alone while typing. */
-#define POKE_WIDE 3   /* pixels on each side of its middle */
+#define POKE_WIDE 4   /* pixels. Its steps are hard, by Adara: 2 on 4 pixels, then 2 pixels, then nothing. */
 
 /* The easter egg, while the keys in EGG_MODS are held. Left: waves run along all ridges, supersaws at the bottom that turn into
  * saws, then triangles, and clipped sines at the top, and two texts scroll. Right: the symbol rises out of view, the shading of the
@@ -3203,19 +3203,31 @@ static int column_sample(int column) {
     return (column * (RIDGE_SAMPLES - 1) + (COLUMNS - 1) / 2) / (COLUMNS - 1);
 }
 
-/* y = the line that the pokes rise from. */
-static void draw_pokes(uint8_t fb[KSM_FB_BYTES], int y) {
-    static const uint8_t TALL[POKE_FRAMES][POKE_WIDE + 1] = {{2, 2, 1, 1}, {1, 1, 1, 0}}; /* from the middle outward */
-    for (int i = 0; i < POKE_FRAMES; i++) {
+/* The left one of the two pixels in the middle of a keyboard column */
+static int column_middle(int column) {
+    return (column_sample(column) * ((int)KSM_WIDTH - 1) + (RIDGE_SAMPLES - 1) / 2) / (RIDGE_SAMPLES - 1);
+}
+
+/* How far the pokes rise at each place from left to right, in pixels */
+static void shape_pokes(uint8_t rise[KSM_WIDTH]) {
+    static const uint8_t TALL[POKE_FRAMES][POKE_WIDE] = {{1, 2, 2, 1}, {0, 1, 1, 0}};
+    for (int x = 0; x < (int)KSM_WIDTH; x++) rise[x] = 0;
+    for (int i = POKE_FRAMES - 1; i >= 0; i--) {
         for (int c = 0; c < COLUMNS; c++) {
             if (!(typing.pokes[i] >> c & 1)) continue;
-            const int middle = (column_sample(c) * ((int)KSM_WIDTH - 1) + (RIDGE_SAMPLES - 1) / 2) / (RIDGE_SAMPLES - 1);
-            for (int away = -POKE_WIDE; away <= POKE_WIDE; away++) {
-                const int x = middle + away, tall = TALL[i][away < 0 ? -away : away];
-                if (x >= 0 && x < (int)KSM_WIDTH) ksm_vline(fb, x, y - bend(x) - tall, tall, 1);
+            for (int at = 0; at < POKE_WIDE; at++) {
+                const int x = column_middle(c) + at - POKE_WIDE / 2 + 1;
+                if (x >= 0 && x < (int)KSM_WIDTH && rise[x] < TALL[i][at]) rise[x] = TALL[i][at];
             }
         }
     }
+}
+
+/* y = the line that the pokes rise from. */
+static void draw_pokes(uint8_t fb[KSM_FB_BYTES], int y) {
+    uint8_t rise[KSM_WIDTH];
+    shape_pokes(rise);
+    for (int x = 0; x < (int)KSM_WIDTH; x++) ksm_vline(fb, x, y - bend(x) - rise[x], rise[x], 1);
 }
 
 /* How many pixels a line loses on each side, `far` pixels from the bottom or the top. */
@@ -3305,10 +3317,21 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
     const int drift = ridge_drift(now);
     const int spread = 1024 + egg.swell * (EGG_STEP - RIDGE_STEP) / RIDGE_STEP;
     const int32_t step = (RIDGE_SAMPLES - 1) * 65536 / ((int)KSM_WIDTH - 1);
+    uint8_t rise[KSM_WIDTH], settled[COLUMNS]; /* for the newest line: its pokes, and the presses without them */
+    shape_pokes(rise);
+    int poked = 0;
+    for (int c = 0; c < COLUMNS; c++) {
+        settled[c] = typing.presses[0][c];
+        for (int i = 0; i < POKE_FRAMES; i++) {
+            if (!(typing.pokes[i] >> c & 1)) continue;
+            poked = 1;
+            if (settled[c]) settled[c]--;
+        }
+    }
     for (int line = 0; line < RIDGE_LINES; line++) {
         const int up = (line * RIDGE_STEP + drift) * spread >> 10, left = bottom - top - up;
         if (left <= 0) break;
-        const uint8_t *presses = line < SPANS ? typing.presses[line] : NONE;
+        const uint8_t *presses = !line ? settled : line < SPANS ? typing.presses[line] : NONE;
         int32_t height[RIDGE_SAMPLES + 1] = {0}; /* 1/4096 pixels */
         for (int c = 0; c < COLUMNS; c++) {
             const int middle = column_sample(c);
@@ -3345,7 +3368,7 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
 
         const int inset = ridge_inset(up) + ridge_inset(left);
         const int first = inset, last = (int)KSM_WIDTH - 1 - inset, base = bottom - up;
-        if (!tallest && !tall) { /* a straight line */
+        if (!tallest && !tall && (line || !poked)) { /* a straight line */
             for (int x = first; x <= last; x++) {
                 if (base < highest[x]) ksm_px(fb, x, base, 1);
                 if (base <= highest[x]) highest[x] = (uint8_t)(base - 1);
@@ -3356,6 +3379,7 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
         for (int x = first; x <= last; x++) {
             const int32_t at = x * step, part = at >> 8 & 255;
             int32_t h = (height[at >> 16] * (256 - part) + height[(at >> 16) + 1] * part) >> 8;
+            if (!line) h += rise[x] * 4096;
             if (tall) h += wave[(x + behind) % EGG_WIDE] * (tall >> 8);
             int y = base - ((h + 2048) >> 12);
             /* Join it to the column before, so that steep slopes have no holes. */
