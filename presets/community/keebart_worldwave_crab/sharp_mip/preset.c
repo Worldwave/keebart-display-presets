@@ -2947,10 +2947,11 @@ static const uint8_t KSM_ICON_SCRL_7X7[7] = {
     0x10, /* ...#... */
 };
 
-/* Connection icons, 8 pixels wide and 7 high */
-static const uint8_t ICON_WIFI_8X7[7] = {
+/* Connection icons, as high as the battery */
+static const uint8_t ICON_WIFI_8X8[8] = {
     0x7e, /* .######. */
     0x81, /* #......# */
+    0x00, /* ........ */
     0x3c, /* ..####.. */
     0x42, /* .#....#. */
     0x00, /* ........ */
@@ -2958,9 +2959,10 @@ static const uint8_t ICON_WIFI_8X7[7] = {
     0x18, /* ...##... */
 };
 
-static const uint8_t ICON_USB_8X7[7] = {
+static const uint8_t ICON_USB_8X8[8] = {
     0x18, /* ...##... */
     0x3c, /* ..####.. */
+    0x99, /* #..##..# */
     0x99, /* #..##..# */
     0x99, /* #..##..# */
     0x7e, /* .######. */
@@ -2968,20 +2970,22 @@ static const uint8_t ICON_USB_8X7[7] = {
     0x3c, /* ..####.. */
 };
 
-static const uint8_t ICON_OFF_8X7[7] = {
-    0x00, /* ........ */
+static const uint8_t ICON_OFF_8X8[8] = {
+    0x81, /* #......# */
     0xc3, /* ##....## */
     0x66, /* .##..##. */
     0x3c, /* ..####.. */
+    0x3c, /* ..####.. */
     0x66, /* .##..##. */
     0xc3, /* ##....## */
-    0x00, /* ........ */
+    0x81, /* #......# */
 };
 
-static const uint8_t ICON_OPEN_8X7[7] = {
+static const uint8_t ICON_OPEN_8X8[8] = {
     0x24, /* ..#..#.. */
     0x42, /* .#....#. */
     0x81, /* #......# */
+    0x18, /* ...##... */
     0x18, /* ...##... */
     0x81, /* #......# */
     0x42, /* .#....#. */
@@ -3212,11 +3216,11 @@ static void draw_battery(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t level, 
 
 static void draw_connection(uint8_t fb[KSM_FB_BYTES], int x, int y, const ksm_state_t *s) {
     uint8_t active = (uint8_t)(1u << (s->active_profile < KSM_PROFILE_COUNT ? s->active_profile : 0u));
-    const uint8_t *icon = ICON_OFF_8X7;
-    if (s->transport == KSM_TRANSPORT_USB) icon = ICON_USB_8X7;
-    else if (s->transport != KSM_TRANSPORT_NONE && (s->profiles_connected & active)) icon = ICON_WIFI_8X7;
-    else if (s->transport != KSM_TRANSPORT_NONE && !(s->profiles_bonded & active)) icon = ICON_OPEN_8X7;
-    ksm_blit_mask(fb, x, y, 8, 7, icon, 1);
+    const uint8_t *icon = ICON_OFF_8X8;
+    if (s->transport == KSM_TRANSPORT_USB) icon = ICON_USB_8X8;
+    else if (s->transport != KSM_TRANSPORT_NONE && (s->profiles_connected & active)) icon = ICON_WIFI_8X8;
+    else if (s->transport != KSM_TRANSPORT_NONE && !(s->profiles_bonded & active)) icon = ICON_OPEN_8X8;
+    ksm_blit_mask(fb, x, y, 8, 8, icon, 1);
 }
 
 #define BEND 2 /* the lines across the screen bend at both ends, by so many pixels */
@@ -3584,7 +3588,7 @@ static const char *layer_name(const ksm_state_t *s) {
 static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_clear(fb);
 
-    /* 1. Battery (y = 2..9) and connection (y = 2..8) */
+    /* 1. Battery and connection (y = 2..9) */
     draw_battery(fb, 1, 2, s->central_battery, s->central_charging, s->now_ms);
     draw_connection(fb, 59, 2, s);
 
@@ -4412,8 +4416,8 @@ static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm
     draw_battery(fb, 1, 2, s->peripheral_battery, s->peripheral_charging, shown->now);
     /* The connection icon, and left of it, level with its middle, the words per minute. The ground stays dark for three
      * digits, however many there are. The speed comes from the other half, so without a connection there is none. */
-    ksm_fill_rect(fb, 45, 1, 23, 9, 0);
-    ksm_blit_mask(fb, 59, 2, 8, 7, s->peripheral_connected ? ICON_WIFI_8X7 : ICON_OFF_8X7, 1);
+    ksm_fill_rect(fb, 45, 1, 23, 10, 0);
+    ksm_blit_mask(fb, 59, 2, 8, 8, s->peripheral_connected ? ICON_WIFI_8X8 : ICON_OFF_8X8, 1);
     if (s->peripheral_connected) draw_speed(fb, 56, 3, s->wpm);
     if (DARK) invert(fb, 0, KSM_HEIGHT);
 }
