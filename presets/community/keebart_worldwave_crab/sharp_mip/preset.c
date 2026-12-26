@@ -3276,9 +3276,9 @@ static void draw_outline(uint8_t fb[KSM_FB_BYTES], int y, int way) {
     }
 }
 
-/* The line on the right of a modifier, in this row of it. The three form / | \ and so mirror each other. */
+/* The line on the right of a modifier, in this row of it. The three form \ | / and so mirror each other. */
 static int modifier_edge(int i, int row) {
-    const int slant = 1 - row / 3;
+    const int slant = row / 3 - 1;
     return i == 0 ? 17 + slant : i == 1 ? 33 : 50 - slant;
 }
 
