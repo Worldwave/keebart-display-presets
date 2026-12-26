@@ -2807,7 +2807,7 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 
 /* Each key press that counts in the ridges also pokes the upper line of the last key's banner up, below the place where it adds to
  * them. A press in the same column starts the poke again, so it never gets higher. */
-#define POKE_FRAMES 3 /* how long it takes, the frame of the press included */
+#define POKE_FRAMES 2 /* how long it takes, the frame of the press included */
 #define POKE_WIDE 3   /* pixels on each side of its middle */
 
 /* The easter egg, while the keys in EGG_MODS are held. Left: waves run along all ridges, supersaws at the bottom that turn into
@@ -3377,7 +3377,7 @@ static struct {
     rhythm_t redraws;
     uint32_t since_ms;               /* start of the newest time span */
     uint32_t named_ms;               /* since when the last key has its name */
-    uint16_t pokes[POKE_FRAMES];     /* one bit per column: the presses of this frame, of the one before and so on */
+    uint16_t pokes[POKE_FRAMES];     /* one bit per column: the presses of this frame, and of the one before */
     uint8_t waiting;                 /* whether a key press is not counted yet */
     uint8_t presses[SPANS][COLUMNS]; /* [0] = newest */
 } typing;
@@ -3443,7 +3443,7 @@ static int column_sample(int column) {
 
 /* y = the line that the pokes rise from. */
 static void draw_pokes(uint8_t fb[KSM_FB_BYTES], int y) {
-    static const uint8_t TALL[POKE_FRAMES][POKE_WIDE + 1] = {{2, 2, 1, 0}, {2, 2, 1, 1}, {1, 1, 1, 0}}; /* from the middle outward */
+    static const uint8_t TALL[POKE_FRAMES][POKE_WIDE + 1] = {{2, 2, 1, 1}, {1, 1, 1, 0}}; /* from the middle outward */
     for (int i = 0; i < POKE_FRAMES; i++) {
         for (int c = 0; c < COLUMNS; c++) {
             if (!(typing.pokes[i] >> c & 1)) continue;
