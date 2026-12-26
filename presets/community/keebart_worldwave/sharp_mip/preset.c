@@ -2950,16 +2950,16 @@ static label_t key_label(const char *key, int box_w) {
 #define BATTERY_SHIFT(now) ((now) / FRAME_MS % 14) /* of the gaps in a battery that charges */
 #define BLINK(now) ((now) % 1200 >= 800)           /* a number that blinks is dark */
 
-/* A battery, 29 x 7 pixels. While it charges, slanted gaps move along the filling, 10 pixels per second. */
+/* A battery, 25 x 8 pixels. While it charges, slanted gaps move along the filling, 10 pixels per second. */
 static void draw_battery(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t level, uint8_t charging, uint32_t now) {
-    const int body = 27, inside = body - 4;
+    const int body = 23, inside = body - 4;
     int width = level <= 100u ? (level * inside + 50) / 100 : 0;
     int shift = (int)BATTERY_SHIFT(now);
-    ksm_round_rect(fb, x, y, body, 7, 1);
-    ksm_fill_rect(fb, x + body, y + 2, 2, 3, 1);
-    if (level > 100u) ksm_hline(fb, x + body / 2 - 2, y + 3, 5, 1); /* not known, or the half is not connected */
+    ksm_round_rect(fb, x, y, body, 8, 1);
+    ksm_fill_rect(fb, x + body, y + 2, 2, 4, 1);
+    if (level > 100u) ksm_fill_rect(fb, x + body / 2 - 2, y + 3, 5, 2, 1); /* not known, or the half is not connected */
     if (level && level <= 100u && !width) width = 1;
-    for (int row = 0; row < 3; row++) {
+    for (int row = 0; row < 4; row++) {
         for (int i = 0; i < width; i++) {
             if (!charging || (i + row + 14 - shift) % 14 >= 2) ksm_px(fb, x + 2 + i, y + 2 + row, 1);
         }
@@ -3340,7 +3340,7 @@ static const char *layer_name(const ksm_state_t *s) {
 static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     ksm_clear(fb);
 
-    /* 1. Battery and connection (y = 2..8) */
+    /* 1. Battery (y = 2..9) and connection (y = 2..8) */
     draw_battery(fb, 0, 2, s->central_battery, s->central_charging, s->now_ms);
     draw_connection(fb, 61, 2, s);
 
@@ -3982,8 +3982,8 @@ static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm
         draw_symbol(fb, left, top);
     }
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
-    ksm_fill_rect(fb, 1, 1, 29, 9, 0);
-    ksm_fill_rect(fb, 30, 3, 2, 5, 0);
+    ksm_fill_rect(fb, 1, 1, 25, 10, 0);
+    ksm_fill_rect(fb, 26, 3, 2, 6, 0);
     draw_battery(fb, 2, 2, s->peripheral_battery, s->peripheral_charging, shown->now);
     /* The connection icon, and left of it, level with its middle, the words per minute. The ground stays dark for three
      * digits, however many there are. The speed comes from the other half, so without a connection there is none. */
