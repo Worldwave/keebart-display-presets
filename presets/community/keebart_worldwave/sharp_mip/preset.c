@@ -2554,13 +2554,11 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define RIDGE_TALL 20    /* no hill gets higher than this, in pixels */
 #define RIDGE_HALF 80    /* density at which it is half as high. One key press counts 8. Doubling this halves a press. */
 
-/* Toward both ends of the widget the lines are cut off at the sides, along a curve. The hills stay where they are. Near the
- * upper end they also sink, until the line is flat. A line changes its shape only when it moves up by a pixel. */
-#define RIDGE_NARROW_LOW 9   /* pixels above the bottom where the lines have their full width */
-#define RIDGE_INSET_LOW 5    /* how much is missing on each side of the lowest line. More would hide the tops of A and P. */
-#define RIDGE_NARROW_HIGH 11 /* the same at the top, where the last line shrinks to nothing */
-#define RIDGE_SINK 8         /* pixels below the top where the hills start to sink */
-#define RIDGE_NUDGE 1        /* how far the last tips may reach above the top. Higher hills sink earlier. */
+/* Toward both ends of the widget the lines are cut off a little at the sides, along a curve. The hills stay where they are. Near
+ * the upper end they also sink, until the line is flat. A line changes its shape only when it moves up by a pixel. */
+#define RIDGE_NARROW 9 /* pixels from the bottom or the top where the lines have their full width */
+#define RIDGE_INSET 5  /* how much is missing there on each side. More would hide the tops of A and P. */
+#define RIDGE_SINK 8   /* pixels below the top where the hills start to sink. Higher hills sink earlier, none reaches above the top. */
 
 /* The easter egg, while the keys in EGG_MODS are held. Left: waves run along all ridges, supersaws at the bottom that turn into
  * saws, then triangles, and clipped sines at the top, and two texts scroll. Right: the symbol rises out of view, the shading of the
@@ -2976,7 +2974,7 @@ static void draw_connection(uint8_t fb[KSM_FB_BYTES], int x, int y, const ksm_st
     ksm_blit_mask(fb, x, y, 7, 7, icon, 1);
 }
 
-#define BEND 3 /* the lines across the screen bend at both ends, by so many pixels */
+#define BEND 2 /* the lines across the screen bend at both ends, by so many pixels */
 
 /* How far a line across the screen has bent in this column. */
 static int bend(int x) {
@@ -2984,15 +2982,15 @@ static int bend(int x) {
     return edge < BEND ? BEND - edge : 0;
 }
 
-/* The Bluetooth numbers stand on the layer bar. The one in use is in a tab that grows out of the bar. Free slots stay empty.
- * The tab ends on the bar's upper line and at the screen's edges follows its bent end, so the dark line below it stays visible.
+/* The Bluetooth numbers stand on the layer name's banner. The one in use is in a tab that grows out of it. Free slots stay empty.
+ * The tab ends on the banner's upper line and at the screen's edges follows its bent end, so the dark line below it stays visible.
  * If the selected device isn't connected, its number blinks, also in a free slot, which waits for a new device. Between the
- * numbers, the line of the bar has teeth as high as its bent ends, so that it closes around each of them. */
+ * numbers, the line of the banner has teeth as high as its bent ends, so that it closes around each of them. */
 static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, const ksm_state_t *s) {
     char digit[2] = {(char)('1' + idx), '\0'};
     int connected = s->profiles_connected >> idx & 1, bonded = connected || (s->profiles_bonded >> idx & 1);
     int selected = s->transport == KSM_TRANSPORT_BLE && idx == s->active_profile;
-    const int wide = 12, bar = y + 14; /* the line at the top of the bar */
+    const int wide = 12, bar = y + 14; /* the line at the top of the banner */
     if (idx) ksm_hline(fb, x - 2, bar - 2, 2, 1), ksm_hline(fb, x - 3, bar - 1, 4, 1);
     if (selected ? !connected && BLINK(s->now_ms) : !bonded) return;
     int tab = selected && connected;
@@ -3009,27 +3007,27 @@ static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, co
     ww_font7_text(pen_px, &pen, left, y + 2, digit);
 }
 
-/* The layer name and the last key stand dark on two bright plates of the same shape, one the other upside down. */
-#define PLATE_TALL 13 /* from the upper to the lower line. The text starts 3 pixels below the upper one. */
+/* The layer name and the last key stand dark on two bright banners of the same shape, one the other upside down. */
+#define BANNER_TALL 13 /* from the upper to the lower line. The text starts 3 pixels below the upper one. */
 #define BENDS_DOWN 1  /* at the ends */
 #define BENDS_UP (-1)
 
-static void draw_plate(uint8_t fb[KSM_FB_BYTES], int y, int way) {
-    ksm_fill_rect(fb, BEND, y + 2, (int)KSM_WIDTH - 2 * BEND, PLATE_TALL - 4, 1);
+static void draw_banner(uint8_t fb[KSM_FB_BYTES], int y, int way) {
+    ksm_fill_rect(fb, BEND, y + 2, (int)KSM_WIDTH - 2 * BEND, BANNER_TALL - 4, 1);
     for (int i = 0; i < 2 * BEND; i++) {
         const int x = i < BEND ? i : (int)KSM_WIDTH - 1 - (i - BEND);
-        ksm_vline(fb, x, y + 2 + way * bend(x), PLATE_TALL - 4, 1);
+        ksm_vline(fb, x, y + 2 + way * bend(x), BANNER_TALL - 4, 1);
     }
 }
 
-/* The bright lines around a plate, with a dark one between them and the plate. They come after the text, which so slides out of
+/* The bright lines around a banner, with a dark one between them and its inside. They come after the text, which so slides out of
  * view behind the outline at the bent ends. */
 static void draw_outline(uint8_t fb[KSM_FB_BYTES], int y, int way) {
     ksm_hline(fb, BEND, y, (int)KSM_WIDTH - 2 * BEND, 1);
-    ksm_hline(fb, BEND, y + PLATE_TALL - 1, (int)KSM_WIDTH - 2 * BEND, 1);
+    ksm_hline(fb, BEND, y + BANNER_TALL - 1, (int)KSM_WIDTH - 2 * BEND, 1);
     for (int i = 0; i < 2 * BEND; i++) {
         const int x = i < BEND ? i : (int)KSM_WIDTH - 1 - (i - BEND);
-        ksm_px(fb, x, y + way * bend(x), 1), ksm_px(fb, x, y + PLATE_TALL - 1 + way * bend(x), 1);
+        ksm_px(fb, x, y + way * bend(x), 1), ksm_px(fb, x, y + BANNER_TALL - 1 + way * bend(x), 1);
     }
 }
 
@@ -3179,11 +3177,10 @@ static void advance_typing(const ksm_state_t *s) {
     count(&typing.presses[0][column]);
 }
 
-/* How many pixels a line loses on each side, `far` pixels from the end where it has lost `inset`. `narrow` pixels from there it
- * has its full width. */
-static int ridge_inset(int far, int narrow, int inset) {
-    int left = narrow - far;
-    return left <= 0 ? 0 : (left * left * inset + narrow * narrow / 2) / (narrow * narrow);
+/* How many pixels a line loses on each side, `far` pixels from the bottom or the top. */
+static int ridge_inset(int far) {
+    const int left = RIDGE_NARROW - far, all = RIDGE_NARROW * RIDGE_NARROW;
+    return left <= 0 ? 0 : (left * left * RIDGE_INSET + all / 2) / all;
 }
 
 /* How far the lines have moved up since the newest one started, in pixels. */
@@ -3216,7 +3213,7 @@ static int egg_scroll(int speed, int loop) {
 static void draw_egg_text(uint8_t fb[KSM_FB_BYTES], int y, const char *text, int speed, uint8_t on) {
     pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, on};
     const int loop = text_width(text) + EGG_GAP;
-    for (int x = 3 - egg_scroll(speed, loop); x < (int)KSM_WIDTH; x += loop) ww_font7_text(pen_px, &pen, x, y, text);
+    for (int x = 2 - egg_scroll(speed, loop); x < (int)KSM_WIDTH; x += loop) ww_font7_text(pen_px, &pen, x, y, text);
 }
 
 static int egg_run(void) {
@@ -3259,8 +3256,7 @@ static void egg_shape(uint8_t wave[EGG_WIDE], int32_t high) {
 }
 
 /* From front to back. `highest` holds the highest pixel so far in each column, and what is below it stays hidden. A line
- * starts at `bottom` and is flat and gone when it arrives at `top`. In between, the tips of the last hills reach a few pixels
- * above `top`. */
+ * starts at `bottom` and is flat and gone when it arrives at `top`. */
 FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint32_t now) {
     static const uint8_t HILL[] = {8, 5, 2};
     uint8_t highest[KSM_WIDTH];
@@ -3299,13 +3295,13 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
         /* Shrink the hills as a whole, and never cut them off. */
         int32_t sink = left < RIDGE_SINK ? left * 256 / RIDGE_SINK : 256;
         if (tallest) {
-            const int32_t room = ((left + RIDGE_NUDGE) * 256 - tall / 16) * 16 / tallest;
+            const int32_t room = (left * 256 - tall / 16) * 16 / tallest;
             if (sink > room) sink = room < 0 ? 0 : room;
         }
         for (int i = 0; i < RIDGE_SAMPLES; i++) height[i] *= sink;
         height[RIDGE_SAMPLES] = height[RIDGE_SAMPLES - 1];
 
-        const int inset = ridge_inset(up, RIDGE_NARROW_LOW, RIDGE_INSET_LOW) + ridge_inset(left, RIDGE_NARROW_HIGH, KSM_WIDTH / 2);
+        const int inset = ridge_inset(up) + ridge_inset(left);
         const int first = inset, last = (int)KSM_WIDTH - 1 - inset, base = bottom - up;
         if (!tallest && !tall) { /* a straight line */
             for (int x = first; x <= last; x++) {
@@ -3346,21 +3342,21 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     draw_battery(fb, 0, 2, s->central_battery, s->central_charging, s->now_ms);
     draw_connection(fb, 61, 2, s);
 
-    /* 2. Layer name (y = 29..35) on its plate (y = 26..41), with the Bluetooth numbers above (y = 12..25) */
-    draw_plate(fb, 26, BENDS_DOWN);
+    /* 2. Layer name (y = 29..35) in its banner (y = 26..40), with the Bluetooth numbers above (y = 12..25) */
+    draw_banner(fb, 26, BENDS_DOWN);
     if (egg.held) draw_egg_text(fb, 29, EGG_LAYER, EGG_LAYER_SPEED, 0);
-    else draw_line(fb, 3, 62, 29, &layer_line, layer_name(s), s->now_ms, 0);
+    else draw_line(fb, 2, 64, 29, &layer_line, layer_name(s), s->now_ms, 0);
     draw_outline(fb, 26, BENDS_DOWN);
     for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 12, i, s);
 
-    /* 3. Typing widget (y = 41..117), see draw_widget(). What is below it is as tall as what is above. */
+    /* 3. Typing widget (y = 40..118), see draw_widget(). What is below it is as tall as what is above. */
 
-    /* 4. Last key (y = 124..130) on its plate (y = 118..133) */
-    draw_plate(fb, 121, BENDS_UP);
+    /* 4. Last key (y = 124..130) in its banner (y = 119..133) */
+    draw_banner(fb, 121, BENDS_UP);
     if (egg.held) {
         draw_egg_text(fb, 124, EGG_KEY, EGG_KEY_SPEED, 0);
     } else if (s->last_key[0] != '\0') {
-        draw_line(fb, 3, 62, 124, &key_line, key_label(s->last_key, 62).text, s->now_ms, 0);
+        draw_line(fb, 2, 64, 124, &key_line, key_label(s->last_key, 64).text, s->now_ms, 0);
     } else {
         ksm_fill_rect(fb, 27, 127, 2, 2, 0);
         ksm_fill_rect(fb, 33, 127, 2, 2, 0);
@@ -3368,7 +3364,7 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     }
     draw_outline(fb, 121, BENDS_UP);
 
-    /* 5. Locks (y = 137..145, the outer corners from 134) */
+    /* 5. Locks (y = 137..145, the outer corners from 135) */
     uint8_t caps = (s->locks & KSM_LOCK_CAPS) != 0;
     uint8_t caps_word = (s->locks & KSM_LOCK_CAPS_WORD) != 0;
     uint8_t num = (s->locks & KSM_LOCK_NUM) != 0;
@@ -3382,15 +3378,15 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     if (DARK) invert(fb, 0, KSM_HEIGHT);
 }
 
-/* The typing widget (y = 41..117, tips up to 40, between the feet of the layer name's plate). It has the rows from 40 to 117 to
- * itself, because these start and end with a whole byte. The plate has only the ends of its bends there. */
+/* The typing widget (y = 40..118, between the ends of the banners). It has the rows from 40 to 119 to
+ * itself, because these start and end with a whole byte. The banners have only the ends of their bends there. */
 #define WIDGET_FROM 40
-#define WIDGET_TO 118
+#define WIDGET_TO 120
 static void draw_widget(uint8_t fb[KSM_FB_BYTES], uint32_t now) {
     for (uint32_t i = WIDGET_FROM * KSM_WIDTH / 8; i < WIDGET_TO * KSM_WIDTH / 8; i++) fb[i] = 0;
-    ksm_px(fb, 1, 40, 1), ksm_px(fb, (int)KSM_WIDTH - 2, 40, 1);
-    ksm_px(fb, 0, 41, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 41, 1);
-    draw_ridges(fb, 41, 117, now);
+    ksm_px(fb, 0, 40, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 40, 1);
+    ksm_px(fb, 0, 119, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 119, 1);
+    draw_ridges(fb, 40, 118, now);
     if (DARK) invert(fb, WIDGET_FROM, WIDGET_TO);
 }
 
