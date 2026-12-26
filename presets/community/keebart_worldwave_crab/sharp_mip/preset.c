@@ -3615,8 +3615,8 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     uint8_t caps_word = (s->locks & KSM_LOCK_CAPS_WORD) != 0;
     uint8_t num = (s->locks & KSM_LOCK_NUM) != 0;
     uint8_t scrl = (s->locks & KSM_LOCK_SCROLL) != 0;
-    draw_lock(fb, 0, caps, !caps && caps_word, KSM_ICON_CAPS_7X7);
-    draw_lock(fb, 1, num, 0, KSM_ICON_NUM_7X7);
+    draw_lock(fb, 0, num, 0, KSM_ICON_NUM_7X7);
+    draw_lock(fb, 1, caps, !caps && caps_word, KSM_ICON_CAPS_7X7);
     draw_lock(fb, 2, scrl, 0, KSM_ICON_SCRL_7X7);
 
     /* 6. Modifiers (y = 149..157) */
