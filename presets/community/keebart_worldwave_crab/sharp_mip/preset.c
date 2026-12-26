@@ -3217,7 +3217,10 @@ static void draw_connection(uint8_t fb[KSM_FB_BYTES], int x, int y, const ksm_st
     ksm_blit_mask(fb, x, y, 7, 7, icon, 1);
 }
 
+#define BEND 3 /* the lines across the screen bend at both ends, by so many pixels */
+
 /* The Bluetooth numbers stand on the layer bar. The one in use is in a tab that grows out of the bar. Free slots stay empty.
+ * The dark line inside the bar's edge stays visible below the tab, and at the screen's edges the tab ends along the bent end of the bar.
  * If the selected device isn't connected, its number blinks, also in a free slot, which waits for a new device. Between the
  * numbers, the line of the bar has teeth as high as its bent ends, so that it closes around each of them. */
 static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, const ksm_state_t *s) {
@@ -3228,7 +3231,14 @@ static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, co
     if (idx) ksm_hline(fb, x - 2, bar - 2, 2, 1), ksm_hline(fb, x - 3, bar - 1, 4, 1);
     if (selected ? !connected && BLINK(s->now_ms) : !bonded) return;
     int tab = selected && connected;
-    if (tab) ksm_hline(fb, x + 1, y, wide - 2, 1), ksm_fill_rect(fb, x, y + 1, wide, bar + 1 - y, 1);
+    if (tab) {
+        ksm_hline(fb, x + 1, y, wide - 2, 1);
+        for (int row = y + 1; row <= bar; row++) {
+            const int bent = row - (bar - BEND), from = x > bent ? x : bent, end = (int)KSM_WIDTH - 1 - bent;
+            const int to = x + wide - 1 < end ? x + wide - 1 : end;
+            ksm_hline(fb, from, row, to - from + 1, 1);
+        }
+    }
     /* Center what is lit of the figure: the 1 has empty columns on its left. */
     const ww_font7_glyph_t *glyph = ww_font7_glyph(digit[0]);
     int first = 0;
@@ -3238,37 +3248,43 @@ static void draw_profile(uint8_t fb[KSM_FB_BYTES], int x, int y, uint8_t idx, co
     ww_font7_text(pen_px, &pen, left, y + 2, digit);
 }
 
-/* The bar behind the layer name, as wide as the screen, with crossed corners. */
+/* The bar behind the layer name, with crossed corners and lines that bend to the edges of the screen, as long as those of
+ * draw_key_line(). y = its upper line. It leaves the outermost column dark. */
 static void draw_layer_bar(uint8_t fb[KSM_FB_BYTES], int y) {
     const int right = (int)KSM_WIDTH - 1;
-    ksm_fill_rect(fb, 0, y + 4, right + 1, 9, 1);
+    ksm_fill_rect(fb, 1, y + 2, right - 1, 9, 1);
     for (int i = 0; i < 2; i++) {
-        int edge = i ? y + 16 : y, in = i ? -1 : 1;
-        ksm_px(fb, 0, edge, 1), ksm_px(fb, right, edge, 1);
-        ksm_px(fb, 1, edge + in, 1), ksm_px(fb, right - 1, edge + in, 1);
-        ksm_px(fb, 0, edge + 2 * in, 1), ksm_px(fb, right, edge + 2 * in, 1);
-        ksm_hline(fb, 2, edge + 2 * in, right - 3, 1);
-        ksm_hline(fb, 0, edge + 3 * in, 2, 1), ksm_hline(fb, right - 1, edge + 3 * in, 2, 1);
+        const int edge = i ? y + 12 : y, in = i ? -1 : 1;
+        for (int n = 1; n <= BEND; n++) ksm_px(fb, BEND - n, edge - n * in, 1), ksm_px(fb, right - BEND + n, edge - n * in, 1);
+        ksm_hline(fb, BEND, edge, right + 1 - 2 * BEND, 1);
+        ksm_px(fb, 1, edge, 1), ksm_px(fb, right - 1, edge, 1);
+        ksm_hline(fb, 1, edge + in, 2, 1), ksm_hline(fb, right - 2, edge + in, 2, 1);
     }
 }
 
-/* The line above the modifiers and the one above the last key, with ends that bend up. */
+/* The lines above and below the last key, with ends that bend up. */
 static void draw_key_line(uint8_t fb[KSM_FB_BYTES], int y) {
     const int right = (int)KSM_WIDTH - 1;
-    for (int i = 0; i < 3; i++) ksm_px(fb, i, y + i, 1), ksm_px(fb, right - i, y + i, 1);
-    ksm_hline(fb, 3, y + 3, right - 5, 1);
+    for (int i = 0; i < BEND; i++) ksm_px(fb, i, y + i, 1), ksm_px(fb, right - i, y + i, 1);
+    ksm_hline(fb, BEND, y + BEND, right + 1 - 2 * BEND, 1);
 }
 
-/* The modifiers in one row as wide as the screen, with slanted lines between them. A held one is filled up to these lines. */
+/* The line on the right of a modifier, in this row of it. The three form / | \ and so mirror each other. */
+static int modifier_edge(int i, int row) {
+    const int slant = 1 - row / 3;
+    return i == 0 ? 17 + slant : i == 1 ? 33 : 50 - slant;
+}
+
+/* The modifiers in one row as wide as the screen, with lines between them. A held one is filled up to these lines. */
 static void draw_modifiers(uint8_t fb[KSM_FB_BYTES], int y, uint8_t mods) {
-    static const uint8_t MASK[] = {KSM_MOD_SHIFT, KSM_MOD_CTRL, KSM_MOD_ALT, KSM_MOD_GUI}, GLYPH_X[] = {4, 22, 38, 57};
+    static const uint8_t MASK[] = {KSM_MOD_SHIFT, KSM_MOD_CTRL, KSM_MOD_ALT, KSM_MOD_GUI}, GLYPH_X[] = {4, 21, 37, 56};
     static const char GLYPH[][2] = {WW_FONT7_SHIFT, WW_FONT7_CTRL, WW_FONT7_ALT, WW_FONT7_GUI};
     pen_t pen = {fb, 0, (int)KSM_WIDTH - 1, 1};
     for (int i = 0; i < 4; i++) {
         int held = (mods & MASK[i]) != 0, next_held = i < 3 && (mods & MASK[i + 1]);
         for (int row = 0; row < 9; row++) {
-            int slant = 1 - row / 3, round = row == 0 || row == 8; /* the screen's edges are straight, with a round corner */
-            int from = i ? 17 * i + slant + 1 : round, to = i < 3 ? 17 * (i + 1) + slant - 1 : (int)KSM_WIDTH - 1 - round;
+            int round = row == 0 || row == 8; /* the screen's edges are straight, with a round corner */
+            int from = i ? modifier_edge(i - 1, row) + 1 : round, to = i < 3 ? modifier_edge(i, row) - 1 : (int)KSM_WIDTH - 1 - round;
             if (held) ksm_hline(fb, from, y + row, to - from + 1, 1);
             else if (i < 3 && !next_held) ksm_px(fb, to + 1, y + row, 1);
         }
@@ -3277,15 +3293,8 @@ static void draw_modifiers(uint8_t fb[KSM_FB_BYTES], int y, uint8_t mods) {
     }
 }
 
-#define LOCK_Y 134
+#define LOCK_Y 136
 #define LOCK_TALL 9
-
-/* How far the edge of a lock tile is set in, in this row of it. An outer edge runs parallel to the bent end of the line below. */
-static int lock_inset(int row, int outer) {
-    int last = LOCK_TALL - 1;
-    if (outer && row > last - 4) return row - (last - 4);
-    return row == 0 || row == last;
-}
 
 /* The locks are three tiles in a row, as wide as the screen. place = 0..2 */
 static void draw_lock(uint8_t fb[KSM_FB_BYTES], int place, uint8_t active, uint8_t outline_only, const uint8_t *icon) {
@@ -3295,13 +3304,18 @@ static void draw_lock(uint8_t fb[KSM_FB_BYTES], int place, uint8_t active, uint8
         ksm_fill_rect(fb, icon_x + 2 + (place > 0), LOCK_Y + 3, 2, 2, 1);
         return;
     }
-    for (int row = 0; row < LOCK_TALL; row++) {
-        int from = x + lock_inset(row, place == 0), to = x + w - 1 - lock_inset(row, place == 2);
-        if (active || row == 0 || row == LOCK_TALL - 1) {
+    /* The outer corners at the top reach up along the bent ends of the line above, everywhere as far from it as the rest. */
+    for (int row = place == 1 ? 0 : -BEND; row < LOCK_TALL; row++) {
+        const int round = row == 0 || row == LOCK_TALL - 1;
+        int from = x + (round && !(row == 0 && place == 0)), to = x + w - 1 - (round && !(row == 0 && place == 2));
+        if (row < 0 && place == 0) to = x + BEND + row;
+        if (row < 0 && place == 2) from = x + w - 1 - BEND - row;
+        if (active || (row == 0 && place == 1) || row == LOCK_TALL - 1) {
             ksm_hline(fb, from, LOCK_Y + row, to - from + 1, 1);
         } else {
             ksm_px(fb, from, LOCK_Y + row, 1), ksm_px(fb, to, LOCK_Y + row, 1);
         }
+        if (!active && row == 0 && place != 1) ksm_hline(fb, place ? from : x + BEND, LOCK_Y, w - 1 - BEND, 1);
     }
     if (!active) { /* the icon is as high as the space inside, so the outline opens around it */
         ksm_hline(fb, icon_x - 1, LOCK_Y, 9, 0), ksm_hline(fb, icon_x - 1, LOCK_Y + LOCK_TALL - 1, 9, 0);
@@ -3568,19 +3582,28 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     draw_battery(fb, 0, 2, s->central_battery, s->central_charging, s->now_ms);
     draw_connection(fb, 61, 2, s);
 
-    /* 2. Bluetooth numbers (y = 12..25) on the bar with the layer name (y = 24..40) */
-    draw_layer_bar(fb, 24);
+    /* 2. Bluetooth numbers (y = 12..25) on the bar with the layer name (y = 23..41) */
+    draw_layer_bar(fb, 26);
     for (uint8_t i = 0; i < KSM_PROFILE_COUNT; i++) draw_profile(fb, 14 * i, 12, i, s);
     if (egg.held) draw_egg_text(fb, 29, EGG_LAYER, EGG_LAYER_SPEED, 0);
     else draw_line(fb, 3, 62, 29, &layer_line, layer_name(s), s->now_ms, 0);
 
     /* 3. Typing widget (y = 41..114), see draw_widget() */
 
-    /* 4. Line (y = 115..118) and modifiers (y = 122..130) */
+    /* 4. Last key (y = 122..128) between two lines (y = 115..118 and 129..132) */
     draw_key_line(fb, 115);
-    draw_modifiers(fb, 122, s->mods);
+    draw_key_line(fb, 129);
+    if (egg.held) {
+        draw_egg_text(fb, 122, EGG_KEY, EGG_KEY_SPEED, 1);
+    } else if (s->last_key[0] != '\0') {
+        draw_line(fb, 3, 62, 122, &key_line, key_label(s->last_key, 62).text, s->now_ms, 1);
+    } else {
+        ksm_fill_rect(fb, 27, 125, 2, 2, 1);
+        ksm_fill_rect(fb, 33, 125, 2, 2, 1);
+        ksm_fill_rect(fb, 39, 125, 2, 2, 1);
+    }
 
-    /* 5. Locks (y = 134..142), as far above the line as the last key is below it */
+    /* 5. Locks (y = 136..144, the outer corners from 133), as far below the line as the last key is above it */
     uint8_t caps = (s->locks & KSM_LOCK_CAPS) != 0;
     uint8_t caps_word = (s->locks & KSM_LOCK_CAPS_WORD) != 0;
     uint8_t num = (s->locks & KSM_LOCK_NUM) != 0;
@@ -3589,27 +3612,19 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     draw_lock(fb, 1, num, 0, KSM_ICON_NUM_7X7);
     draw_lock(fb, 2, scrl, 0, KSM_ICON_SCRL_7X7);
 
-    /* 6. Last key (y = 143..156) */
-    draw_key_line(fb, 143);
-    if (egg.held) {
-        draw_egg_text(fb, 150, EGG_KEY, EGG_KEY_SPEED, 1);
-    } else if (s->last_key[0] != '\0') {
-        draw_line(fb, 3, 62, 150, &key_line, key_label(s->last_key, 62).text, s->now_ms, 1);
-    } else {
-        ksm_fill_rect(fb, 27, 153, 2, 2, 1);
-        ksm_fill_rect(fb, 33, 153, 2, 2, 1);
-        ksm_fill_rect(fb, 39, 153, 2, 2, 1);
-    }
+    /* 6. Modifiers (y = 148..156) */
+    draw_modifiers(fb, 148, s->mods);
     if (DARK) invert(fb, 0, KSM_HEIGHT);
 }
 
 /* The typing widget (y = 41..114, tips up to 40, between the feet of the layer bar). It has the rows from 40 to 115 to itself,
- * because these start and end with a whole byte. The bar and the line below have only their outermost pixels there. */
+ * because these start and end with a whole byte. The bar and the line below have only the ends of their bends there. */
 #define WIDGET_FROM 40
 #define WIDGET_TO 116
 static void draw_widget(uint8_t fb[KSM_FB_BYTES], uint32_t now) {
     for (uint32_t i = WIDGET_FROM * KSM_WIDTH / 8; i < WIDGET_TO * KSM_WIDTH / 8; i++) fb[i] = 0;
-    ksm_px(fb, 0, 40, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 40, 1);
+    ksm_px(fb, 1, 40, 1), ksm_px(fb, (int)KSM_WIDTH - 2, 40, 1);
+    ksm_px(fb, 0, 41, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 41, 1);
     ksm_px(fb, 0, 115, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 115, 1);
     draw_ridges(fb, 41, 114, now);
     if (DARK) invert(fb, WIDGET_FROM, WIDGET_TO);
