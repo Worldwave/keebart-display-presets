@@ -2561,6 +2561,11 @@ static inline int ww_font7_text(ww_font7_px_t px, void *to, int x, int y, const 
 #define RIDGE_INSET 5  /* how much is missing there on each side. More would hide the tops of A and P. */
 #define RIDGE_SINK 8   /* pixels below the top where the hills start to sink. Higher hills sink earlier, none reaches above the top. */
 
+/* Each key press that counts in the ridges also pokes the upper line of the last key's banner up, below the place where it adds to
+ * them. A press in the same column starts the poke again, so it never gets higher. */
+#define POKE_FRAMES 3 /* how long it takes, the frame of the press included */
+#define POKE_WIDE 3   /* pixels on each side of its middle */
+
 /* The easter egg, while the keys in EGG_MODS are held. Left: waves run along all ridges, supersaws at the bottom that turn into
  * saws, then triangles, and clipped sines at the top, and two texts scroll. Right: the symbol rises out of view, the shading of the
  * nebula stands still, novas go off by themselves, and some objects in the sky get their names. */
@@ -3128,6 +3133,7 @@ static struct {
     rhythm_t redraws;
     uint32_t since_ms;               /* start of the newest time span */
     uint32_t named_ms;               /* since when the last key has its name */
+    uint16_t pokes[POKE_FRAMES];     /* one bit per column: the presses of this frame, of the one before and so on */
     uint8_t waiting;                 /* whether a key press is not counted yet */
     uint8_t presses[SPANS][COLUMNS]; /* [0] = newest */
 } typing;
@@ -3168,6 +3174,9 @@ static void advance_typing(const ksm_state_t *s) {
     /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
      * a new name counts at once, and a press without one counts as the same key again. */
     int found = read_redraw(&typing.redraws, s), pressed = found & PRESSED, renamed = found & RENAMED;
+    if (!(found & EXTRA)) {
+        for (int i = POKE_FRAMES - 1; i >= 0; i--) typing.pokes[i] = i ? typing.pokes[i - 1] : 0;
+    }
     if (renamed) typing.named_ms = now;
     if (pressed && now - typing.named_ms > KEY_AGAIN_MS) typing.waiting = 1; /* else it is the redraw for that name */
     if (egg_held(s) || egg.swell) { /* the easter egg leaves no traces in the ridges */
@@ -3180,6 +3189,27 @@ static void advance_typing(const ksm_state_t *s) {
     int column = key_column(s->last_key);
     if (column < 0) return;
     count(&typing.presses[0][column]);
+    typing.pokes[0] |= (uint16_t)(1u << column);
+}
+
+/* The place of a keyboard column among the samples of a ridge */
+static int column_sample(int column) {
+    return (column * (RIDGE_SAMPLES - 1) + (COLUMNS - 1) / 2) / (COLUMNS - 1);
+}
+
+/* y = the line that the pokes rise from. */
+static void draw_pokes(uint8_t fb[KSM_FB_BYTES], int y) {
+    static const uint8_t TALL[POKE_FRAMES][POKE_WIDE + 1] = {{2, 2, 1, 0}, {2, 2, 1, 1}, {1, 1, 1, 0}}; /* from the middle outward */
+    for (int i = 0; i < POKE_FRAMES; i++) {
+        for (int c = 0; c < COLUMNS; c++) {
+            if (!(typing.pokes[i] >> c & 1)) continue;
+            const int middle = (column_sample(c) * ((int)KSM_WIDTH - 1) + (RIDGE_SAMPLES - 1) / 2) / (RIDGE_SAMPLES - 1);
+            for (int away = -POKE_WIDE; away <= POKE_WIDE; away++) {
+                const int x = middle + away, tall = TALL[i][away < 0 ? -away : away];
+                if (x >= 0 && x < (int)KSM_WIDTH) ksm_vline(fb, x, y - bend(x) - tall, tall, 1);
+            }
+        }
+    }
 }
 
 /* How many pixels a line loses on each side, `far` pixels from the bottom or the top. */
@@ -3275,7 +3305,7 @@ FAST static void draw_ridges(uint8_t fb[KSM_FB_BYTES], int top, int bottom, uint
         const uint8_t *presses = line < SPANS ? typing.presses[line] : NONE;
         int32_t height[RIDGE_SAMPLES + 1] = {0}; /* 1/4096 pixels */
         for (int c = 0; c < COLUMNS; c++) {
-            int middle = (c * (RIDGE_SAMPLES - 1) + (COLUMNS - 1) / 2) / (COLUMNS - 1);
+            const int middle = column_sample(c);
             for (int away = -2; presses[c] && away <= 2; away++) {
                 if (middle + away < 0 || middle + away >= RIDGE_SAMPLES) continue;
                 height[middle + away] += presses[c] * HILL[away < 0 ? -away : away];
@@ -3384,15 +3414,18 @@ static void draw_status(uint8_t fb[KSM_FB_BYTES], const ksm_state_t *s) {
     if (DARK) invert(fb, 0, KSM_HEIGHT);
 }
 
-/* The typing widget (y = 38..120, between the ends of the banners). It has the rows from 38 to 121 to
- * itself, because these start and end with a whole byte. The banners have only the ends of their bends there. */
+/* The typing widget (y = 38..120, between the ends of the banners) and the upper line of the last key's banner, which the key
+ * presses move. It has the rows from 38 to 123 to itself, because these start and end with a whole byte. Of the layer name's
+ * banner, only the ends of its bends are there, and of the inside of the other, its two uppermost pixels. */
 #define WIDGET_FROM 38
-#define WIDGET_TO 122
+#define WIDGET_TO 124
 static void draw_widget(uint8_t fb[KSM_FB_BYTES], uint32_t now) {
     for (uint32_t i = WIDGET_FROM * KSM_WIDTH / 8; i < WIDGET_TO * KSM_WIDTH / 8; i++) fb[i] = 0;
     ksm_px(fb, 0, 38, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 38, 1);
-    ksm_px(fb, 0, 121, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 121, 1);
+    for (int x = 0; x < (int)KSM_WIDTH; x++) ksm_px(fb, x, 123 - bend(x), 1);
+    ksm_px(fb, 0, 123, 1), ksm_px(fb, (int)KSM_WIDTH - 1, 123, 1);
     draw_ridges(fb, 38, 120, now);
+    draw_pokes(fb, 123);
     if (DARK) invert(fb, WIDGET_FROM, WIDGET_TO);
 }
 
@@ -3413,6 +3446,7 @@ static uint32_t status_now(const ksm_state_t *s) {
 /* The same for draw_widget(). */
 static uint32_t widget_now(uint32_t now) {
     uint32_t sum = mix_all(1, typing.presses, sizeof(typing.presses));
+    for (int i = 0; i < POKE_FRAMES; i++) sum = mix(sum, typing.pokes[i]);
     if (egg.swell) sum = mix(mix(sum, egg.swell), (uint32_t)egg_run());
     return mix(sum, (uint32_t)ridge_drift(now));
 }
