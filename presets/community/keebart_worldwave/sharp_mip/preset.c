@@ -3096,12 +3096,26 @@ static void draw_lock(uint8_t fb[KSM_FB_BYTES], int place, uint8_t active, uint8
     ksm_blit_mask(fb, icon_x, LOCK_Y + 1, 7, 7, icon, !active);
 }
 
+/* Whether a key is Space, by its name. That counts with something for holding it down too, as in "Space / Layer 1", with modifiers,
+ * as in "Shift+Space", and as the first part of a tap dance, as in "TD 1: Space / Ctrl". */
+static int is_space(const char *key) {
+    static const char NAME[] = "SPACE";
+    for (int i = 0; key[i] && !(key[i] == '/' && i && key[i - 1] == ' '); i++) { /* not what holding it does */
+        if (i && key[i - 1] != '+' && !(i > 1 && key[i - 2] == ':')) continue;
+        int n = 0;
+        while (NAME[n] && ww_font7_char(key[i + n]) == ww_font7_char(NAME[n])) n++;
+        if (!NAME[n] && (!key[i + n] || key[i + n] == ' ')) return 1;
+    }
+    return 0;
+}
+
 #ifndef KSM_POSITION_NONE
 /* The keyboard column of a key, 0..11, or -1 for keys that do not count. Until Studio 0.15.4 the display state has the name of the
  * key but not its place, so this assumes QWERTY. */
 static int key_column(const char *key) {
     static const char ROWS[][14] = {"`1234567890-=", "~!@#$%^&*()_+", " QWERTYUIOP[]", " ASDFGHJKL;'", " ZXCVBNM,./",
                                     " ASDFGHJKL:\"", " ZXCVBNM<>?"};
+    if (is_space(key)) return -1;
     for (int i = 0; key[i]; i++) { /* of Ctrl+S, the S */
         if (key[i] == '+' && i && key[i + 1]) key += i + 1, i = 0;
     }
@@ -3181,7 +3195,7 @@ static void advance_typing(const ksm_state_t *s) {
     age(typing.presses, SPANS, &typing.since_ms, SPAN_MS, now);
 #ifdef KSM_POSITION_NONE
     /* The firmware says where the last pressed key is and counts the presses, so this works with every keymap. This part is
-     * Keebart's own example, but for the thumb row. Several presses since the last redraw count as one, at the latest place. */
+     * Keebart's own example, but for Space. Several presses since the last redraw count as one, at the latest place. */
     static uint32_t seen;
     int found = read_redraw(&typing.redraws, s);
     if (!(found & EXTRA) &&
@@ -3193,7 +3207,7 @@ static void advance_typing(const ksm_state_t *s) {
     if (egg_held(s) || egg.swell) return;
     int column = s->last_key_column;
     if (column >= COLUMNS || s->last_key_row > 4) return;
-    if (s->last_key_row == 4) column = -1; /* the thumb keys do not count, as Space is one of them */
+    if (is_space(s->last_key)) column = -1; /* Space does not count */
 #else
     /* The name of a key can arrive later than the redraw of its press, for example if holding the key does something else. So
      * a new name counts at once, and a press without one counts as the same key again. */
