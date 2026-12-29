@@ -456,21 +456,34 @@ typedef struct {
     uint64_t cloud[WW_SIZE], bass[WW_SIZE], supersaw[WW_SIZE]; /* bit x of row y */
 } ww_frame_t;
 
-static inline uint64_t ww_row(const uint64_t *rows, int y) {
+/* Work space for ww_render(), 1152 bytes. The caller provides it, because the stack of a microcontroller can be too small for it.
+ * It can be any memory that is free for the moment, also a picture that is about to be painted over. */
+typedef uint64_t
+#ifdef __GNUC__
+    __attribute__((may_alias))
+#endif
+    ww_work_row_t;
+typedef struct {
+    ww_work_row_t rim[WW_SIZE]; /* peaks and wedges that turn away from the viewer */
+    ww_work_row_t wedges[WW_SIZE]; /* the wedges of the Cloud, apart from its bands */
+    ww_work_row_t clean[WW_SIZE];
+} ww_work_t;
+
+static inline uint64_t ww_row(const ww_work_row_t *rows, int y) {
     return y < 0 || y >= WW_SIZE ? 0 : rows[y];
 }
 
 /* Clear every pixel of `rows` that touches `other` along a side, or if `wide` also at a corner. */
-static inline void ww_keep_clear(uint64_t *rows, const uint64_t *other, int wide) {
+static inline void ww_keep_clear(ww_work_row_t *rows, const ww_work_row_t *other, int wide) {
     for (int y = 0; y < WW_SIZE; y++) {
         uint64_t o = other[y], beside = ww_row(other, y - 1) | ww_row(other, y + 1), across = wide ? o | beside : o;
         rows[y] &= ~(o | beside | across << 1 | across >> 1);
     }
 }
 
-/* Clear specks: groups of one or two pixels, where diagonal neighbours count as connected. */
-static inline void ww_drop_specks(uint64_t *rows) {
-    uint64_t firm[WW_SIZE]; /* pixels with two or more neighbours */
+/* Clear specks: groups of one or two pixels, where diagonal neighbours count as connected.
+ * `firm` is work space, for the pixels with two or more neighbours. */
+static inline void ww_drop_specks(ww_work_row_t *rows, ww_work_row_t *firm) {
     uint64_t one_above = 0, two_above = 0; /* where at least one or two of the three pixels above are set */
     uint64_t o = rows[0], left = o << 1, right = o >> 1;
     for (int y = 0; y < WW_SIZE; y++) {
@@ -492,7 +505,7 @@ static inline void ww_drop_specks(uint64_t *rows) {
 
 /* Clear loose pixels, dotted diagonals and lines one pixel wide: a pixel stays if it is in a square of 2 x 2 with 3 or 4 lit
  * pixels. So a line stays if its pixels touch along their sides at every step. */
-static inline WW_FAST void ww_drop_thin(uint64_t *rows) {
+static inline WW_FAST void ww_drop_thin(ww_work_row_t *rows) {
     uint64_t above = 0; /* what the squares that start one row higher keep in this row */
     for (int y = 0; y < WW_SIZE; y++) {
         uint64_t a = rows[y], b = a >> 1, c = ww_row(rows, y + 1), d = c >> 1;
@@ -503,7 +516,7 @@ static inline WW_FAST void ww_drop_thin(uint64_t *rows) {
 }
 
 /* Clear single pixels that stick out of an edge: a pixel stays if at least two of its four sides touch lit pixels. */
-static inline WW_FAST void ww_drop_bumps(uint64_t *rows) {
+static inline WW_FAST void ww_drop_bumps(ww_work_row_t *rows) {
     uint64_t above = 0;
     for (int y = 0; y < WW_SIZE; y++) {
         uint64_t a = rows[y], l = a << 1, r = a >> 1, c = ww_row(rows, y + 1);
@@ -524,26 +537,28 @@ static inline WW_FAST int32_t ww_crest(const int16_t *depth, int32_t lon, int32_
     return WW_CREST_LAT - d;
 }
 
-/* Draw the Cloud. Its clouds cover the sphere without gaps and share their edges. Here every pixel that touches another cloud goes
- * dark, on both sides of an edge, so that all gaps are equally wide.
- * `band` tells neighbouring bands apart, `south` and `north` the two clouds in a band. A pixel in both joins them. */
-static inline WW_FAST void ww_split_clouds(uint64_t *cloud, const uint64_t *band, const uint64_t *south, const uint64_t *north) {
-    for (int y = 0; y < WW_SIZE; y++) {
-        uint64_t b = band[y], s = south[y], n = north[y], other = 0;
-        #define WW_OTHER(B, S, N) (((S) | (N)) & ((b ^ (B)) | ~((s & (S)) | (n & (N)))))
-        other |= WW_OTHER(b << 1, s << 1, n << 1) | WW_OTHER(b >> 1, s >> 1, n >> 1);
-        if (y > 0) other |= WW_OTHER(band[y - 1], south[y - 1], north[y - 1]);
-        if (y < WW_SIZE - 1) other |= WW_OTHER(band[y + 1], south[y + 1], north[y + 1]);
-        #undef WW_OTHER
-        cloud[y] = (s | n) & ~other;
-    }
+/* Which cloud the pixels of a row are in. `band` tells neighbouring bands apart, `south` and `north` the two clouds in a band. A pixel in
+ * both joins them. `tips` are left out in the end. */
+typedef struct {
+    uint64_t band, south, north, tips;
+} ww_cloud_row_t;
+
+/* Draw one row of the Cloud. Its clouds cover the sphere without gaps and share their edges. Here every pixel that touches another
+ * cloud goes dark, on both sides of an edge, so that all gaps are equally wide. */
+static inline WW_FAST uint64_t ww_split_clouds(const ww_cloud_row_t *above, const ww_cloud_row_t *row, const ww_cloud_row_t *below) {
+    uint64_t b = row->band, s = row->south, n = row->north, other = 0;
+    #define WW_OTHER(B, S, N) (((S) | (N)) & ((b ^ (B)) | ~((s & (S)) | (n & (N)))))
+    other |= WW_OTHER(b << 1, s << 1, n << 1) | WW_OTHER(b >> 1, s >> 1, n >> 1);
+    other |= WW_OTHER(above->band, above->south, above->north);
+    other |= WW_OTHER(below->band, below->south, below->north);
+    #undef WW_OTHER
+    return (s | n) & ~other & ~row->tips;
 }
 
-static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
+static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose, ww_work_t *work) {
     int16_t depth[33], tooth[32]; /* of a trough of the Bass, from its middle to the next crest, and height of the teeth */
-    uint64_t rim[WW_SIZE]; /* peaks and wedges that turn away from the viewer */
-    uint64_t clean[WW_SIZE], wedges[WW_SIZE]; /* the wedges of the Cloud, apart from its bands */
-    uint64_t band[WW_SIZE], south[WW_SIZE], north[WW_SIZE], tips[WW_SIZE]; /* which cloud a pixel is in, see ww_split_clouds */
+    ww_work_row_t *rim = work->rim, *wedges = work->wedges, *clean = work->clean;
+    ww_cloud_row_t above = {0, 0, 0, 0}, last = {0, 0, 0, 0}, now; /* a row of the Cloud is drawn when the next one is known */
     for (int i = 0; i < 32; i++) {
         tooth[i] = (int16_t)(((WW_TOOTH_HEIGHT * pose->saw_height) >> 8) * WW_TOOTH[i] / 256);
     }
@@ -560,10 +575,12 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
         uint32_t odd = 0, south_of = 0, north_of = 0, tip = 0, bass = 0, supersaw = 0, wedge = 0, edge = 0, bit = (uint32_t)1 << WW_ROWS[y][0];
         int half = 0;
         wedges[y] = rim[y] = 0;
-        band[y] = south[y] = north[y] = tips[y] = f->bass[y] = f->supersaw[y] = 0;
+        now = (ww_cloud_row_t){0, 0, 0, 0};
+        f->bass[y] = f->supersaw[y] = 0;
         for (int n = WW_ROWS[y][1]; n > 0; n--, p++, bit <<= 1) {
             if (bit == 0) {
-                band[y] = odd, south[y] = south_of, north[y] = north_of, tips[y] = tip, f->bass[y] = bass, f->supersaw[y] = supersaw, wedges[y] = wedge, rim[y] = edge;
+                now = (ww_cloud_row_t){odd, south_of, north_of, tip};
+                f->bass[y] = bass, f->supersaw[y] = supersaw, wedges[y] = wedge, rim[y] = edge;
                 odd = south_of = north_of = tip = bass = supersaw = wedge = edge = 0;
                 bit = 1;
                 half = 32;
@@ -609,15 +626,19 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
                 }
             }
         }
-        band[y] |= (uint64_t)odd << half;
-        south[y] |= (uint64_t)south_of << half;
-        north[y] |= (uint64_t)north_of << half;
-        tips[y] |= (uint64_t)tip << half;
+        now.band |= (uint64_t)odd << half;
+        now.south |= (uint64_t)south_of << half;
+        now.north |= (uint64_t)north_of << half;
+        now.tips |= (uint64_t)tip << half;
+        if (y > 0) f->cloud[y - 1] = ww_split_clouds(&above, &last, &now);
+        above = last, last = now;
         f->bass[y] |= (uint64_t)bass << half;
         f->supersaw[y] |= (uint64_t)supersaw << half;
         wedges[y] |= (uint64_t)wedge << half;
         rim[y] |= (uint64_t)edge << half;
     }
+    now = (ww_cloud_row_t){0, 0, 0, 0};
+    f->cloud[WW_SIZE - 1] = ww_split_clouds(&above, &last, &now);
     ww_keep_clear(f->bass, f->supersaw, 0);
     /* Clean up the Bass where it meets the Cloud. Its edge along the Supersaw stays as it is, for the shape of the teeth.
      * At the rim, thin lines stay in both: the outermost peaks and wedges are only one or two pixels wide there. */
@@ -635,18 +656,16 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     for (int y = 0; y < WW_SIZE; y++) clean[y] = wedges[y];
     ww_drop_thin(clean);
     for (int y = 0; y < WW_SIZE; y++) wedges[y] &= clean[y] | rim[y];
-    ww_drop_specks(wedges);
+    ww_drop_specks(wedges, clean);
     if (WW_WIDE_GAP) { /* taken from the Bass, so that the wedges keep their size */
         for (int y = 0; y < WW_SIZE; y++) clean[y] = f->bass[y];
         ww_keep_clear(clean, wedges, 1);
         for (int y = 0; y < WW_SIZE; y++) f->bass[y] = clean[y] | (f->bass[y] & rim[y]);
     }
-    ww_drop_specks(f->bass);
-    ww_drop_specks(f->supersaw);
+    ww_drop_specks(f->bass, clean);
+    ww_drop_specks(f->supersaw, clean);
     /* The bands turn at another speed than the wedges. They give way to the Bass and the wedges and never shape them, so that
      * these two stay mirror images on both sides of the axis. */
-    ww_split_clouds(f->cloud, band, south, north);
-    for (int y = 0; y < WW_SIZE; y++) f->cloud[y] &= ~tips[y];
     ww_keep_clear(f->cloud, f->bass, WW_WIDE_GAP);
     ww_keep_clear(f->cloud, wedges, 0);
     ww_drop_bumps(f->cloud);
@@ -3550,7 +3569,24 @@ static struct {
     uint16_t at[MOVES];   /* where each is now */
     uint8_t stage;
 } motion = {.from = {0, 0, REST_SUPERSAW, 0}};
-static ww_frame_t frame;
+/* The right half of the keyboard has only 2 KiB of stack for all of this and the firmware around it, so large arrays must not go there.
+ * They share this memory instead. The symbol comes first. Of its picture only the shape stays, and the nebula takes the rest. */
+static union {
+    ww_frame_t frame;
+    struct {
+        uint64_t symbol[WW_SIZE]; /* bit x of row y */
+        union {
+            uint32_t aligned[(sizeof(ww_frame_t) - WW_SIZE * 8) / 4];
+        } nebula;
+    } parts;
+} work;
+
+/* The symbol's shape. While it is worked out, the picture serves as work space, so everything has to be painted afterwards. */
+static void shape_symbol(uint8_t fb[KSM_FB_BYTES], const ww_pose_t *pose) {
+    _Static_assert(sizeof(ww_work_t) + 7 <= KSM_FB_BYTES, "the picture is too small as work space");
+    ww_render(&work.frame, pose, (ww_work_t *)(void *)(fb + (-(uintptr_t)fb & 7))); /* the processor needs it aligned */
+    for (int y = 0; y < WW_SIZE; y++) work.parts.symbol[y] = ww_mono_row(&work.frame, y);
+}
 
 static const int8_t SPEED[MOVES] = {SPEED_CLOUD, SPEED_BASS, SPEED_SUPERSAW, 360000 / BOB_MS}; /* degrees per second */
 
@@ -3992,7 +4028,7 @@ static void draw_margin(uint8_t fb[KSM_FB_BYTES], int top) {
 }
 
 static void draw_symbol(uint8_t fb[KSM_FB_BYTES], int left, int top) {
-    for (int y = top < 0 ? -top : 0; y < WW_SIZE; y++) put_row(fb, left, top + y, ww_mono_row(&frame, y), 1);
+    for (int y = top < 0 ? -top : 0; y < WW_SIZE; y++) put_row(fb, left, top + y, work.parts.symbol[y], 1);
 }
 
 /* The typing speed in 3 x 5 digits. `right` is the last column, so that more digits do not move it. */
@@ -4073,13 +4109,13 @@ typedef struct {
 
 static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm_state_t *s) {
     const int left = (KSM_WIDTH - WW_SIZE) / 2, top = (KSM_HEIGHT - WW_SIZE) / 2 - bob() - egg_up(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
+    if (sky.away != 1024) shape_symbol(fb, &shown->pose);
     draw_nebula(fb, shown->now, margin_top);
     draw_stars(fb, shown->now, shown->still_ms);
     if (sky.away == 1024) {
         draw_names(fb, shown->now - sky.gone_ms);
     } else {
         draw_margin(fb, margin_top);
-        ww_render(&frame, &shown->pose);
         draw_symbol(fb, left, top);
     }
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */

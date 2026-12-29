@@ -456,21 +456,34 @@ typedef struct {
     uint64_t cloud[WW_SIZE], bass[WW_SIZE], supersaw[WW_SIZE]; /* bit x of row y */
 } ww_frame_t;
 
-static inline uint64_t ww_row(const uint64_t *rows, int y) {
+/* Work space for ww_render(), 1152 bytes. The caller provides it, because the stack of a microcontroller can be too small for it.
+ * It can be any memory that is free for the moment, also a picture that is about to be painted over. */
+typedef uint64_t
+#ifdef __GNUC__
+    __attribute__((may_alias))
+#endif
+    ww_work_row_t;
+typedef struct {
+    ww_work_row_t rim[WW_SIZE]; /* peaks and wedges that turn away from the viewer */
+    ww_work_row_t wedges[WW_SIZE]; /* the wedges of the Cloud, apart from its bands */
+    ww_work_row_t clean[WW_SIZE];
+} ww_work_t;
+
+static inline uint64_t ww_row(const ww_work_row_t *rows, int y) {
     return y < 0 || y >= WW_SIZE ? 0 : rows[y];
 }
 
 /* Clear every pixel of `rows` that touches `other` along a side, or if `wide` also at a corner. */
-static inline void ww_keep_clear(uint64_t *rows, const uint64_t *other, int wide) {
+static inline void ww_keep_clear(ww_work_row_t *rows, const ww_work_row_t *other, int wide) {
     for (int y = 0; y < WW_SIZE; y++) {
         uint64_t o = other[y], beside = ww_row(other, y - 1) | ww_row(other, y + 1), across = wide ? o | beside : o;
         rows[y] &= ~(o | beside | across << 1 | across >> 1);
     }
 }
 
-/* Clear specks: groups of one or two pixels, where diagonal neighbours count as connected. */
-static inline void ww_drop_specks(uint64_t *rows) {
-    uint64_t firm[WW_SIZE]; /* pixels with two or more neighbours */
+/* Clear specks: groups of one or two pixels, where diagonal neighbours count as connected.
+ * `firm` is work space, for the pixels with two or more neighbours. */
+static inline void ww_drop_specks(ww_work_row_t *rows, ww_work_row_t *firm) {
     uint64_t one_above = 0, two_above = 0; /* where at least one or two of the three pixels above are set */
     uint64_t o = rows[0], left = o << 1, right = o >> 1;
     for (int y = 0; y < WW_SIZE; y++) {
@@ -492,7 +505,7 @@ static inline void ww_drop_specks(uint64_t *rows) {
 
 /* Clear loose pixels, dotted diagonals and lines one pixel wide: a pixel stays if it is in a square of 2 x 2 with 3 or 4 lit
  * pixels. So a line stays if its pixels touch along their sides at every step. */
-static inline WW_FAST void ww_drop_thin(uint64_t *rows) {
+static inline WW_FAST void ww_drop_thin(ww_work_row_t *rows) {
     uint64_t above = 0; /* what the squares that start one row higher keep in this row */
     for (int y = 0; y < WW_SIZE; y++) {
         uint64_t a = rows[y], b = a >> 1, c = ww_row(rows, y + 1), d = c >> 1;
@@ -503,7 +516,7 @@ static inline WW_FAST void ww_drop_thin(uint64_t *rows) {
 }
 
 /* Clear single pixels that stick out of an edge: a pixel stays if at least two of its four sides touch lit pixels. */
-static inline WW_FAST void ww_drop_bumps(uint64_t *rows) {
+static inline WW_FAST void ww_drop_bumps(ww_work_row_t *rows) {
     uint64_t above = 0;
     for (int y = 0; y < WW_SIZE; y++) {
         uint64_t a = rows[y], l = a << 1, r = a >> 1, c = ww_row(rows, y + 1);
@@ -524,26 +537,28 @@ static inline WW_FAST int32_t ww_crest(const int16_t *depth, int32_t lon, int32_
     return WW_CREST_LAT - d;
 }
 
-/* Draw the Cloud. Its clouds cover the sphere without gaps and share their edges. Here every pixel that touches another cloud goes
- * dark, on both sides of an edge, so that all gaps are equally wide.
- * `band` tells neighbouring bands apart, `south` and `north` the two clouds in a band. A pixel in both joins them. */
-static inline WW_FAST void ww_split_clouds(uint64_t *cloud, const uint64_t *band, const uint64_t *south, const uint64_t *north) {
-    for (int y = 0; y < WW_SIZE; y++) {
-        uint64_t b = band[y], s = south[y], n = north[y], other = 0;
-        #define WW_OTHER(B, S, N) (((S) | (N)) & ((b ^ (B)) | ~((s & (S)) | (n & (N)))))
-        other |= WW_OTHER(b << 1, s << 1, n << 1) | WW_OTHER(b >> 1, s >> 1, n >> 1);
-        if (y > 0) other |= WW_OTHER(band[y - 1], south[y - 1], north[y - 1]);
-        if (y < WW_SIZE - 1) other |= WW_OTHER(band[y + 1], south[y + 1], north[y + 1]);
-        #undef WW_OTHER
-        cloud[y] = (s | n) & ~other;
-    }
+/* Which cloud the pixels of a row are in. `band` tells neighbouring bands apart, `south` and `north` the two clouds in a band. A pixel in
+ * both joins them. `tips` are left out in the end. */
+typedef struct {
+    uint64_t band, south, north, tips;
+} ww_cloud_row_t;
+
+/* Draw one row of the Cloud. Its clouds cover the sphere without gaps and share their edges. Here every pixel that touches another
+ * cloud goes dark, on both sides of an edge, so that all gaps are equally wide. */
+static inline WW_FAST uint64_t ww_split_clouds(const ww_cloud_row_t *above, const ww_cloud_row_t *row, const ww_cloud_row_t *below) {
+    uint64_t b = row->band, s = row->south, n = row->north, other = 0;
+    #define WW_OTHER(B, S, N) (((S) | (N)) & ((b ^ (B)) | ~((s & (S)) | (n & (N)))))
+    other |= WW_OTHER(b << 1, s << 1, n << 1) | WW_OTHER(b >> 1, s >> 1, n >> 1);
+    other |= WW_OTHER(above->band, above->south, above->north);
+    other |= WW_OTHER(below->band, below->south, below->north);
+    #undef WW_OTHER
+    return (s | n) & ~other & ~row->tips;
 }
 
-static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
+static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose, ww_work_t *work) {
     int16_t depth[33], tooth[32]; /* of a trough of the Bass, from its middle to the next crest, and height of the teeth */
-    uint64_t rim[WW_SIZE]; /* peaks and wedges that turn away from the viewer */
-    uint64_t clean[WW_SIZE], wedges[WW_SIZE]; /* the wedges of the Cloud, apart from its bands */
-    uint64_t band[WW_SIZE], south[WW_SIZE], north[WW_SIZE], tips[WW_SIZE]; /* which cloud a pixel is in, see ww_split_clouds */
+    ww_work_row_t *rim = work->rim, *wedges = work->wedges, *clean = work->clean;
+    ww_cloud_row_t above = {0, 0, 0, 0}, last = {0, 0, 0, 0}, now; /* a row of the Cloud is drawn when the next one is known */
     for (int i = 0; i < 32; i++) {
         tooth[i] = (int16_t)(((WW_TOOTH_HEIGHT * pose->saw_height) >> 8) * WW_TOOTH[i] / 256);
     }
@@ -560,10 +575,12 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
         uint32_t odd = 0, south_of = 0, north_of = 0, tip = 0, bass = 0, supersaw = 0, wedge = 0, edge = 0, bit = (uint32_t)1 << WW_ROWS[y][0];
         int half = 0;
         wedges[y] = rim[y] = 0;
-        band[y] = south[y] = north[y] = tips[y] = f->bass[y] = f->supersaw[y] = 0;
+        now = (ww_cloud_row_t){0, 0, 0, 0};
+        f->bass[y] = f->supersaw[y] = 0;
         for (int n = WW_ROWS[y][1]; n > 0; n--, p++, bit <<= 1) {
             if (bit == 0) {
-                band[y] = odd, south[y] = south_of, north[y] = north_of, tips[y] = tip, f->bass[y] = bass, f->supersaw[y] = supersaw, wedges[y] = wedge, rim[y] = edge;
+                now = (ww_cloud_row_t){odd, south_of, north_of, tip};
+                f->bass[y] = bass, f->supersaw[y] = supersaw, wedges[y] = wedge, rim[y] = edge;
                 odd = south_of = north_of = tip = bass = supersaw = wedge = edge = 0;
                 bit = 1;
                 half = 32;
@@ -609,15 +626,19 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
                 }
             }
         }
-        band[y] |= (uint64_t)odd << half;
-        south[y] |= (uint64_t)south_of << half;
-        north[y] |= (uint64_t)north_of << half;
-        tips[y] |= (uint64_t)tip << half;
+        now.band |= (uint64_t)odd << half;
+        now.south |= (uint64_t)south_of << half;
+        now.north |= (uint64_t)north_of << half;
+        now.tips |= (uint64_t)tip << half;
+        if (y > 0) f->cloud[y - 1] = ww_split_clouds(&above, &last, &now);
+        above = last, last = now;
         f->bass[y] |= (uint64_t)bass << half;
         f->supersaw[y] |= (uint64_t)supersaw << half;
         wedges[y] |= (uint64_t)wedge << half;
         rim[y] |= (uint64_t)edge << half;
     }
+    now = (ww_cloud_row_t){0, 0, 0, 0};
+    f->cloud[WW_SIZE - 1] = ww_split_clouds(&above, &last, &now);
     ww_keep_clear(f->bass, f->supersaw, 0);
     /* Clean up the Bass where it meets the Cloud. Its edge along the Supersaw stays as it is, for the shape of the teeth.
      * At the rim, thin lines stay in both: the outermost peaks and wedges are only one or two pixels wide there. */
@@ -635,18 +656,16 @@ static inline WW_FAST void ww_render(ww_frame_t *f, const ww_pose_t *pose) {
     for (int y = 0; y < WW_SIZE; y++) clean[y] = wedges[y];
     ww_drop_thin(clean);
     for (int y = 0; y < WW_SIZE; y++) wedges[y] &= clean[y] | rim[y];
-    ww_drop_specks(wedges);
+    ww_drop_specks(wedges, clean);
     if (WW_WIDE_GAP) { /* taken from the Bass, so that the wedges keep their size */
         for (int y = 0; y < WW_SIZE; y++) clean[y] = f->bass[y];
         ww_keep_clear(clean, wedges, 1);
         for (int y = 0; y < WW_SIZE; y++) f->bass[y] = clean[y] | (f->bass[y] & rim[y]);
     }
-    ww_drop_specks(f->bass);
-    ww_drop_specks(f->supersaw);
+    ww_drop_specks(f->bass, clean);
+    ww_drop_specks(f->supersaw, clean);
     /* The bands turn at another speed than the wedges. They give way to the Bass and the wedges and never shape them, so that
      * these two stay mirror images on both sides of the axis. */
-    ww_split_clouds(f->cloud, band, south, north);
-    for (int y = 0; y < WW_SIZE; y++) f->cloud[y] &= ~tips[y];
     ww_keep_clear(f->cloud, f->bass, WW_WIDE_GAP);
     ww_keep_clear(f->cloud, wedges, 0);
     ww_drop_bumps(f->cloud);
@@ -3794,7 +3813,42 @@ static struct {
     uint16_t at[MOVES];   /* where each is now */
     uint8_t stage;
 } motion = {.from = {0, 0, REST_SUPERSAW, 0}};
-static ww_frame_t frame;
+/* A nova of the Crab, see ww_crab_nebula.h */
+typedef struct {
+    int32_t front;           /* where the blast is, in units of FLOW. What is behind it belongs to the new nebula. */
+    int32_t near;            /* how much of the picture comes from the part behind the display, 0 to 8 */
+    int32_t zoom, splinters; /* how many pixels of the full size one pixel shows, in 1/256. 0 = no splinters. */
+    int32_t heat, shine;     /* light added to the filaments and to the splinters */
+    int16_t burst[256];      /* light added by the blast or taken away, by distance */
+    uint8_t near_x[KSM_WIDTH], far_x[KSM_WIDTH], fly[KSM_WIDTH]; /* the column in each picture, or OUTSIDE. fly = of the splinters */
+} nova_t;
+
+/* The Crab Nebula without a nova: the level of light by distance from the pulsar, and the tones that are lit at each level */
+typedef struct {
+    uint8_t level[256];
+    uint16_t tones[3][32];
+} quiet_t;
+
+/* The right half of the keyboard has only 2 KiB of stack for all of this and the firmware around it, so large arrays must not go there.
+ * They share this memory instead. The symbol comes first. Of its picture only the shape stays, and the nebula takes the rest. */
+static union {
+    ww_frame_t frame;
+    struct {
+        uint64_t symbol[WW_SIZE]; /* bit x of row y */
+        union {
+            uint32_t aligned[(sizeof(ww_frame_t) - WW_SIZE * 8) / 4];
+            quiet_t quiet;
+            nova_t nova;
+        } nebula;
+    } parts;
+} work;
+
+/* The symbol's shape. While it is worked out, the picture serves as work space, so everything has to be painted afterwards. */
+static void shape_symbol(uint8_t fb[KSM_FB_BYTES], const ww_pose_t *pose) {
+    _Static_assert(sizeof(ww_work_t) + 7 <= KSM_FB_BYTES, "the picture is too small as work space");
+    ww_render(&work.frame, pose, (ww_work_t *)(void *)(fb + (-(uintptr_t)fb & 7))); /* the processor needs it aligned */
+    for (int y = 0; y < WW_SIZE; y++) work.parts.symbol[y] = ww_mono_row(&work.frame, y);
+}
 
 static const int8_t SPEED[MOVES] = {SPEED_CLOUD, SPEED_BASS, SPEED_SUPERSAW, 360000 / BOB_MS}; /* degrees per second */
 
@@ -4020,22 +4074,28 @@ static const uint8_t MARGIN[MARGIN_ROWS] = {
 /* All light in the Crab Nebula comes from the pulsar and flows outward. So the light that is added to the tones of ww_crab.h
  * depends on one number only, how late a front from the pulsar arrives, which FLOW has for each pixel. Per frame it is worked out
  * once for each of these 256 distances. It is counted in 1/256 tones. */
-static void flow_light(int16_t light[256], uint32_t now) {
+typedef struct {
+    uint32_t phase1, phase2;
+    int32_t glow;
+} flow_t;
+
+static flow_t flow_now(uint32_t now) {
+    return (flow_t){now % FLOW1_MS * 256 / FLOW1_MS, now % FLOW2_MS * 256 / FLOW2_MS, sky.glow > GLOW_SEEN ? sky.glow >> 8 : 0};
+}
+
+/* The light at the distance f. */
+static int32_t flow_light(const flow_t *flow, int32_t f) {
     /* Two trains of fronts with different lengths and speeds. Each front is bright at its outer edge and fades behind it. */
-    const uint32_t phase1 = now % FLOW1_MS * 256 / FLOW1_MS, phase2 = now % FLOW2_MS * 256 / FLOW2_MS;
-    const int32_t glow = sky.glow > GLOW_SEEN ? sky.glow >> 8 : 0;
-    for (int32_t f = 0; f < 256; f++) {
-        /* The slow shading that goes with the floating of the symbol flows outward too, lightest behind the symbol when that is
-         * at the top. In the easter egg it stands still. */
-        const int32_t shading = wave(bob_phase() - (uint32_t)((f - 81) * 4 / 3)) * BOB_TONES * 4;
-        int32_t sum = (shading * (1024 - sky.away) + EGG_TONES * 256 * sky.away) / 1024 + 128; /* and half a tone, to round */
-        if (glow) {
-            const int32_t a = (phase1 - (uint32_t)f * FLOW1_TURNS) & 255, b = (phase2 - (uint32_t)f * FLOW2_TURNS) & 255;
-            const int32_t front = (a < 32 ? a * 8 : (256 - a) * 8 / 7) + (b < 32 ? b * 8 : (256 - b) * 8 / 7); /* 0 to 512 */
-            sum += (front - 170) * GLOW_TONES * glow / 340;
-        }
-        light[f] = (int16_t)sum;
+    /* The slow shading that goes with the floating of the symbol flows outward too, lightest behind the symbol when that is
+     * at the top. In the easter egg it stands still. */
+    const int32_t shading = wave(bob_phase() - (uint32_t)((f - 81) * 4 / 3)) * BOB_TONES * 4;
+    int32_t sum = (shading * (1024 - sky.away) + EGG_TONES * 256 * sky.away) / 1024 + 128; /* and half a tone, to round */
+    if (flow->glow) {
+        const int32_t a = (flow->phase1 - (uint32_t)f * FLOW1_TURNS) & 255, b = (flow->phase2 - (uint32_t)f * FLOW2_TURNS) & 255;
+        const int32_t front = (a < 32 ? a * 8 : (256 - a) * 8 / 7) + (b < 32 ? b * 8 : (256 - b) * 8 / 7); /* 0 to 512 */
+        sum += (front - 170) * GLOW_TONES * flow->glow / 340;
     }
+    return sum;
 }
 
 /* The nova, in the order in which it happens:
@@ -4046,13 +4106,6 @@ static void flow_light(int16_t light[256], uint32_t now) {
  *   4. Into this space the filaments expand. They are the whole nebula, drawn small around the pulsar and growing until each thread
  *      is at its place in the photo. They start hot and cool down, and a faster cloud of splinters flies out ahead of them.
  * So at the end the picture is the usual one, and nothing jumps. */
-typedef struct {
-    int32_t front;           /* where the blast is, in units of FLOW. What is behind it belongs to the new nebula. */
-    int32_t near;            /* how much of the picture comes from the part behind the display, 0 to 8 */
-    int32_t zoom, splinters; /* how many pixels of the full size one pixel shows, in 1/256. 0 = no splinters. */
-    int32_t heat, shine;     /* light added to the filaments and to the splinters */
-    int16_t burst[256];      /* light added by the blast or taken away, by distance */
-} nova_t;
 
 static void nova_now(nova_t *n, uint32_t now) {
     const int32_t t = (int32_t)(now - sky.nova_ms), since = t - COLLAPSE_MS;
@@ -4104,14 +4157,11 @@ static const uint8_t NEEDS[4][4] = {{3, 17, 7, 17}, {22, 11, 22, 11}, {7, 17, 3,
 #define FILAMENT 10 /* from this tone on */
 #define FILAMENT_LEAST -200
 
-/* Which tones are lit at each distance from the pulsar, one bit per tone. Without a nova, light and distance alone decide this, so
- * it is worked out once per frame, and a pixel only has to look it up. `both` is for the even rows, which need 3 or 7 tones of
- * light: the lower half is for 3. `odd` is for the odd rows, which need 11. */
-typedef struct {
-    uint32_t both[256];
-    uint16_t odd[256];
-} lit_t;
-
+/* The light is added to whole tones, so without a nova only LEVELS of it make a difference: less than LEAST_LEVEL lights nothing but the
+ * filaments, and more than the highest one lights everything. The level of each distance is worked out once per frame, and which tones it
+ * lights, one bit per tone, for the rows that need 3, 7 or 11 tones of light. So a pixel only has to look them up. */
+#define LEVELS 32
+#define LEAST_LEVEL (-16)
 /* The tones that reach `needs` with this much light. The gaps, tones 0 and 1, stay dark. The hard lines are drawn from LINES. */
 INLINE uint32_t lit_tones(int32_t light, int32_t needs) {
     int32_t from = needs - (light >> 8); /* the lowest tone, because tone * 256 + light has to be at least needs * 256 */
@@ -4124,19 +4174,21 @@ INLINE uint32_t lit_tones(int32_t light, int32_t needs) {
     return ((1u << FILAMENT) - (1u << from)) | ((1u << LIT) - (1u << thick));
 }
 
-static FAST void light_tones(lit_t *lit, const int16_t light[256]) {
+static FAST void light_tones(quiet_t *lit, const flow_t *flow) {
     for (int32_t f = 0; f < 256; f++) {
-        lit->both[f] = lit_tones(light[f], 3) | lit_tones(light[f], 7) << 16;
-        lit->odd[f] = (uint16_t)lit_tones(light[f], 11);
+        const int32_t level = (flow_light(flow, f) >> 8) - LEAST_LEVEL;
+        lit->level[f] = (uint8_t)(level < 0 ? 0 : level < LEVELS ? level : LEVELS - 1);
+    }
+    for (int32_t i = 0; i < LEVELS; i++) {
+        for (int32_t k = 0; k < 3; k++) lit->tones[k][i] = (uint16_t)lit_tones((i + LEAST_LEVEL) * 256, 3 + 4 * k);
     }
 }
 
-/* What a nova adds up once per frame. The brightness of a pixel is a number for its tone plus one for its distance, in 1/256 tones. */
+/* What a nova looks up. The brightness of a pixel is a number for its tone plus one for its distance, in 1/256 tones. */
 typedef struct {
-    int16_t gap[256], thin[256], thick[256];                    /* by distance: for the gaps and hard lines, the shading, the filaments */
-    const int16_t *by_tone[16];                                 /* which of these three */
-    int32_t near[16], far[16];                                  /* by tone, from the part behind the display or from the whole nebula */
-    uint8_t near_x[KSM_WIDTH], far_x[KSM_WIDTH], fly[KSM_WIDTH]; /* the column in each picture, or OUTSIDE. fly = of the splinters */
+    const nova_t *nova;
+    const int16_t *light;       /* by distance */
+    int16_t near[16], far[16];  /* by tone, from the part behind the display or from the whole nebula */
 } sums_t;
 #define OUTSIDE 255
 
@@ -4150,23 +4202,16 @@ INLINE int32_t far_at(int32_t d, int32_t zoom) {
     return at < FAR_SIZE ? (int32_t)at : OUTSIDE;
 }
 
-static FAST void nova_sums(sums_t *sums, const nova_t *n, const int16_t light[256]) {
-    for (int32_t f = 0; f < 256; f++) {
-        const int32_t burst = n->burst[f];
-        sums->gap[f] = (int16_t)burst; /* the gaps stay dark but for the blast */
-        sums->thin[f] = (int16_t)(burst + light[f]);
-        sums->thick[f] = (int16_t)(burst + (light[f] < FILAMENT_LEAST ? FILAMENT_LEAST : light[f]));
-    }
+static FAST void nova_sums(sums_t *sums, nova_t *n) {
     for (int32_t tone = 0; tone < 16; tone++) {
-        sums->by_tone[tone] = tone < 2 || tone == LIT ? sums->gap : tone < FILAMENT ? sums->thin : sums->thick;
         const int32_t sum = (tone == LIT ? NEEDS_MOST : tone) * 256;
-        sums->near[tone] = sum + (tone > 7 ? n->heat : 0);
-        sums->far[tone] = sum + (tone > 4 ? n->heat : 0);
+        sums->near[tone] = (int16_t)(sum + (tone > 7 ? n->heat : 0));
+        sums->far[tone] = (int16_t)(sum + (tone > 4 ? n->heat : 0));
     }
     for (int32_t x = 0; x < (int32_t)KSM_WIDTH; x++) {
-        sums->near_x[x] = (uint8_t)near_at(x - CORE_X, n->zoom, CORE_X, KSM_WIDTH);
-        sums->far_x[x] = (uint8_t)far_at(x - CORE_X, n->zoom);
-        sums->fly[x] = (uint8_t)far_at(x - CORE_X, n->splinters);
+        n->near_x[x] = (uint8_t)near_at(x - CORE_X, n->zoom, CORE_X, KSM_WIDTH);
+        n->far_x[x] = (uint8_t)far_at(x - CORE_X, n->zoom);
+        n->fly[x] = (uint8_t)far_at(x - CORE_X, n->splinters);
     }
 }
 
@@ -4188,26 +4233,30 @@ INLINE void nova_run(uint32_t words[3], const nova_t *n, const sums_t *sums, int
             const int32_t f = flow[x >> 1];
             int32_t sum;
             if (f > front) { /* the blast is not here yet */
-                sum = 256 + sums->gap[f];
+                sum = 256 + n->burst[f];
             } else {
                 /* First from the small picture of the whole nebula, then from the part behind the display. Pixel by pixel one
                  * takes over from the other, because the first has more threads, and to lose all at once would show. */
                 int32_t tone = 1, at;
-                if (part > ((x * 5 + y * 3) & 7) && (at = sums->near_x[x]) != OUTSIDE) {
+                if (part > ((x * 5 + y * 3) & 7) && (at = n->near_x[x]) != OUTSIDE) {
                     tone = tone_in(near, at);
                     sum = sums->near[tone];
                 } else {
-                    if (far && (at = sums->far_x[x]) != OUTSIDE) tone = tone_in(far, at);
+                    if (far && (at = n->far_x[x]) != OUTSIDE) tone = tone_in(far, at);
                     sum = sums->far[tone];
                 }
-                if (flying && (at = sums->fly[x]) != OUTSIDE && tone_in(fly, at) > 9) {
+                if (flying && (at = n->fly[x]) != OUTSIDE && tone_in(fly, at) > 9) {
                     if (tone < 8) {
                         sum += (8 - tone) * 256;
                         tone = 8;
                     }
                     sum += n->shine;
                 }
-                sum += sums->by_tone[tone][f];
+                sum += n->burst[f];
+                if (tone > 1 && tone != LIT) { /* the gaps stay dark but for the blast */
+                    const int32_t light = sums->light[f];
+                    sum += tone >= FILAMENT && light < FILAMENT_LEAST ? FILAMENT_LEAST : light;
+                }
             }
             if (sum >= needs[x & 3] * 256) bits |= bit;
         }
@@ -4222,9 +4271,10 @@ static FAST void nova_row(uint32_t words[3], const nova_t *n, const sums_t *sums
 
 /* The same without a nova, for the pairs of pixels from `from` to before `to`, both even. One of each pair is on the checkerboard,
  * only these can be lit. The bits of a word are gathered from the right to the left, which needs no counting. */
-INLINE void quiet_row(uint32_t words[3], const lit_t *lit, int32_t y, int32_t from, int32_t to) {
+INLINE void quiet_row(uint32_t words[3], const quiet_t *lit, int32_t y, int32_t from, int32_t to) {
     const uint8_t *tones = NEBULA[y] + to, *flow = FLOW[y] + to, *start = NEBULA[y] + from;
-    const uint32_t first = y & 2 ? 0 : 16, second = 16 - first; /* which half of lit->both a right and a left pair need */
+    const uint8_t *level = lit->level;
+    const uint16_t *odd = lit->tones[2], *first = lit->tones[y & 2 ? 0 : 1], *second = lit->tones[y & 2 ? 1 : 0]; /* for a right and a left pair */
     while (tones > start) {
         const int32_t word = (int32_t)(tones - NEBULA[y] - 1) >> 4;
         const uint8_t *stop = NEBULA[y] + word * 16;
@@ -4234,15 +4284,15 @@ INLINE void quiet_row(uint32_t words[3], const lit_t *lit, int32_t y, int32_t fr
         if (y & 1) {
             do {
                 tones -= 2, flow -= 2;
-                bits = bits << 2 | ((uint32_t)lit->odd[flow[1]] >> (tones[1] >> 4) & 1);
-                bits = bits << 2 | ((uint32_t)lit->odd[flow[0]] >> (tones[0] >> 4) & 1);
+                bits = bits << 2 | ((uint32_t)odd[level[flow[1]]] >> (tones[1] >> 4) & 1);
+                bits = bits << 2 | ((uint32_t)odd[level[flow[0]]] >> (tones[0] >> 4) & 1);
             } while (tones > stop);
             bits <<= 1;
         } else {
             do {
                 tones -= 2, flow -= 2;
-                bits = bits << 2 | (lit->both[flow[1]] >> ((tones[1] & 15) + first) & 1);
-                bits = bits << 2 | (lit->both[flow[0]] >> ((tones[0] & 15) + second) & 1);
+                bits = bits << 2 | ((uint32_t)first[level[flow[1]]] >> (tones[1] & 15) & 1);
+                bits = bits << 2 | ((uint32_t)second[level[flow[0]]] >> (tones[0] & 15) & 1);
             } while (tones > stop);
         }
         words[word] |= bits << shift;
@@ -4265,39 +4315,40 @@ INLINE void put_whole_row(uint8_t fb[KSM_FB_BYTES], int32_t y, uint32_t a, uint3
 
 /* Paints every pixel, also the dark ones, so it comes first and needs no cleared picture. What the margin will cover is left out,
  * because working it out would be wasted. The gaps around the filaments, tone 1, stay dark except in a nova. */
-static FAST void draw_quiet(uint8_t fb[KSM_FB_BYTES], const int16_t light[256], int margin_top) {
-    lit_t lit;
-    light_tones(&lit, light);
+static FAST void draw_quiet(uint8_t fb[KSM_FB_BYTES], const flow_t *flow, int margin_top) {
+    quiet_t *lit = &work.parts.nebula.quiet;
+    light_tones(lit, flow);
     for (int32_t y = 0; y < (int32_t)KSM_HEIGHT; y++) {
         const int32_t hidden = y - margin_top, half = hidden >= 0 && hidden < MARGIN_ROWS ? MARGIN[hidden] : 0;
         uint32_t words[3] = {LINES[y][0], LINES[y][1], LINES[y][2]};
         /* The margin clears what is too much. */
-        quiet_row(words, &lit, y, 0, (KSM_WIDTH / 2 - half + 3) / 4 * 2);
-        quiet_row(words, &lit, y, (KSM_WIDTH / 2 + half) / 4 * 2, KSM_WIDTH / 2);
+        quiet_row(words, lit, y, 0, (KSM_WIDTH / 2 - half + 3) / 4 * 2);
+        quiet_row(words, lit, y, (KSM_WIDTH / 2 + half) / 4 * 2, KSM_WIDTH / 2);
         put_whole_row(fb, y, words[0], words[1], words[2]);
     }
 }
 
-static FAST void draw_nova(uint8_t fb[KSM_FB_BYTES], const int16_t light[256], uint32_t now, int margin_top) {
-    nova_t nova;
-    sums_t sums;
-    nova_now(&nova, now);
-    if (nova.front < 0) nova.front = 256, nova.near = 8; /* the light falls back: still the picture as it was */
-    nova_sums(&sums, &nova, light);
+static FAST void draw_nova(uint8_t fb[KSM_FB_BYTES], const flow_t *flow, uint32_t now, int margin_top) {
+    nova_t *nova = &work.parts.nebula.nova;
+    int16_t light[256]; /* the only large array on the stack */
+    sums_t sums = {nova, light, {0}, {0}};
+    for (int32_t f = 0; f < 256; f++) light[f] = (int16_t)flow_light(flow, f);
+    nova_now(nova, now);
+    if (nova->front < 0) nova->front = 256, nova->near = 8; /* the light falls back: still the picture as it was */
+    nova_sums(&sums, nova);
     for (int32_t y = 0; y < (int32_t)KSM_HEIGHT; y++) {
         const int32_t hidden = y - margin_top, half = hidden >= 0 && hidden < MARGIN_ROWS ? MARGIN[hidden] : 0;
         uint32_t words[3] = {0, 0, 0};
-        nova_row(words, &nova, &sums, y, 0, KSM_WIDTH / 2 - half);
-        nova_row(words, &nova, &sums, y, KSM_WIDTH / 2 + half, KSM_WIDTH);
+        nova_row(words, nova, &sums, y, 0, KSM_WIDTH / 2 - half);
+        nova_row(words, nova, &sums, y, KSM_WIDTH / 2 + half, KSM_WIDTH);
         put_whole_row(fb, y, words[0], words[1], words[2]);
     }
 }
 
 static void draw_nebula(uint8_t fb[KSM_FB_BYTES], uint32_t now, int margin_top) {
-    int16_t light[256];
-    flow_light(light, now);
-    if (sky.nova) draw_nova(fb, light, now, margin_top);
-    else draw_quiet(fb, light, margin_top);
+    const flow_t flow = flow_now(now);
+    if (sky.nova) draw_nova(fb, &flow, now, margin_top);
+    else draw_quiet(fb, &flow, margin_top);
 }
 /* A single pixel would be lost in the dither, so small stars are only drawn where the sky around them is dark. */
 static int dark_sky(int x, int y) {
@@ -4409,7 +4460,7 @@ static void draw_margin(uint8_t fb[KSM_FB_BYTES], int top) {
 }
 
 static void draw_symbol(uint8_t fb[KSM_FB_BYTES], int left, int top) {
-    for (int y = top < 0 ? -top : 0; y < WW_SIZE; y++) put_row(fb, left, top + y, ww_mono_row(&frame, y), 1);
+    for (int y = top < 0 ? -top : 0; y < WW_SIZE; y++) put_row(fb, left, top + y, work.parts.symbol[y], 1);
 }
 
 /* The typing speed in 3 x 5 digits. `right` is the last column, so that more digits do not move it. */
@@ -4498,13 +4549,13 @@ typedef struct {
 
 static void draw_right(uint8_t fb[KSM_FB_BYTES], const shown_t *shown, const ksm_state_t *s) {
     const int left = (KSM_WIDTH - WW_SIZE) / 2, top = (KSM_HEIGHT - WW_SIZE) / 2 - bob() - egg_up(), margin_top = top + (WW_SIZE - MARGIN_ROWS) / 2;
+    if (sky.away != 1024) shape_symbol(fb, &shown->pose);
     draw_nebula(fb, shown->now, margin_top);
     draw_stars(fb, shown->now, shown->still_ms);
     if (sky.away == 1024) {
         draw_names(fb, shown->now - sky.gone_ms);
     } else {
         draw_margin(fb, margin_top);
-        ww_render(&frame, &shown->pose);
         draw_symbol(fb, left, top);
     }
     /* The battery, on a dark ground that follows its outline at a distance of 1 pixel */
